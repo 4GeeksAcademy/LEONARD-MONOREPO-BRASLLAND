@@ -2,6 +2,21 @@ import eventSchemas from '../../../../docs/telemetry/event-schemas.json';
 
 export const SCHEMA_VERSION = eventSchemas.version;
 
+export function getLocationDimensions(locationId, productCategory) {
+  const categories = [
+    'carne', 'verduras_y_hortalizas', 'salsas_y_condimentos', 'bebidas',
+    'packaging', 'productos_limpieza', 'lacteos', 'carbon_y_combustible',
+  ];
+  if (!categories.includes(productCategory)) return null;
+  if (/^COL-(0[1-9]|10)$/.test(locationId)) {
+    return { locationId, country: 'CO', currency: 'COP', productCategory };
+  }
+  if (/^FLA-0[1-4]$/.test(locationId)) {
+    return { locationId, country: 'US', currency: 'USD', productCategory };
+  }
+  return null;
+}
+
 const ENDPOINT = process.env.NEXT_PUBLIC_TELEMETRY_ENDPOINT;
 const MAX_BATCH_SIZE = 20;
 const FLUSH_INTERVAL_MS = 10_000;
@@ -204,7 +219,6 @@ export function initializeTelemetry(user) {
     track('session_created', {});
     track('user_login_successful', {
       userId: currentUserId,
-      locationId: 'N/A',
       userRole: roles[user.role] ?? 'operator',
       authMethod: 'password',
     });

@@ -75,6 +75,9 @@ class InventoryTests(unittest.TestCase):
         ingredient = ingredient_response.json()
         ingredient_id = ingredient["id"]
         self.assertEqual(ingredient["current_stock"], 0)
+        self.assertIsNone(self.client.get(
+            f"/inventory/products/{ingredient_id}", params={"location_id": "COL-01"},
+        ).json()["daysUntilStockout"])
         self.assertEqual(self.client.post("/inventory/products", json={
             "name": "Direct stock edit",
             "sku": "ING-BEEF-002",
@@ -88,37 +91,74 @@ class InventoryTests(unittest.TestCase):
                 "ingredient_id": ingredient_id,
                 "location_id": location_id,
                 "quantity": quantity,
+                "unit_price": 4.25,
+                "supplier_id": "supplier-test-01",
             })
             self.assertEqual(inbound.status_code, 201, inbound.text)
             self.assertEqual(inbound.json()["user_uuid"], self.user_id)
+            self.assertEqual(inbound.json()["unit_price"], 4.25)
+            self.assertEqual(inbound.json()["supplier_id"], "supplier-test-01")
+            self.assertIsNone(inbound.json()["expected_unit_price"])
+
+        fractional = self.client.post("/inventory/orders/inbound", json={
+            "ingredient_id": ingredient_id, "location_id": "COL-01", "quantity": "0.5",
+            "unit_price": 4.5, "supplier_id": "supplier-test-01",
+        })
+        self.assertEqual(fractional.status_code, 201, fractional.text)
+        self.assertEqual(fractional.json()["quantity"], 0.5)
+        self.assertEqual(fractional.json()["expected_unit_price"], 4.25)
 
         outbound = self.client.post("/inventory/orders/outbound", json={
             "ingredient_id": ingredient_id,
             "location_id": "COL-01",
-            "quantity": "8",
+            "quantity": "6",
         })
         self.assertEqual(outbound.status_code, 201, outbound.text)
         self.assertEqual(outbound.json()["user_uuid"], self.user_id)
         self.assertEqual(self.client.get(
             f"/inventory/products/{ingredient_id}", params={"location_id": "COL-01"},
-        ).json()["current_stock"], 2)
+        ).json()["current_stock"], 4.5)
         self.assertEqual(self.client.get(
             f"/inventory/products/{ingredient_id}", params={"location_id": "FLA-01"},
         ).json()["current_stock"], 3)
         self.assertEqual(self.client.get(
             "/inventory/products", params={"location_id": "COL-01"},
-        ).json()[0]["current_stock"], 2)
+        ).json()[0]["current_stock"], 4.5)
+        ingredient_status = self.client.get(
+            f"/inventory/products/{ingredient_id}", params={"location_id": "COL-01"},
+        ).json()
+        self.assertAlmostEqual(ingredient_status["daysUntilStockout"], 22.5)
+        self.assertEqual(ingredient_status["category"], "carne")
+        waste_without_price = self.client.post("/inventory/orders/outbound", json={
+            "ingredient_id": ingredient_id, "location_id": "COL-01", "quantity": "1",
+            "waste_reason": "expired",
+        })
+        self.assertEqual(waste_without_price.status_code, 422)
+        waste = self.client.post("/inventory/orders/outbound", json={
+            "ingredient_id": ingredient_id, "location_id": "COL-01", "quantity": "1",
+            "unit_price": 4.25, "waste_reason": "expired",
+        })
+        self.assertEqual(waste.status_code, 201, waste.text)
+        self.assertEqual(waste.json()["waste_reason"], "expired")
+        self.assertEqual(waste.json()["unit_price"], 4.25)
+        history = self.client.get("/inventory/orders").json()
+        waste_history = next(order for order in history if order["id"] == waste.json()["id"])
+        self.assertEqual(waste_history["waste_reason"], "expired")
+        self.assertEqual(waste_history["unit_price"], 4.25)
+        self.assertEqual(self.client.get(
+            f"/inventory/products/{ingredient_id}", params={"location_id": "COL-01"},
+        ).json()["current_stock"], 3.5)
 
         rejected = self.client.post("/inventory/orders/outbound", json={
             "ingredient_id": ingredient_id,
             "location_id": "COL-01",
-            "quantity": "3",
+            "quantity": "4",
         })
         self.assertEqual(rejected.status_code, 400)
         self.assertIn("Insufficient stock at COL-01", rejected.json()["detail"])
 
         orders = self.client.get("/inventory/orders").json()
-        self.assertEqual(len(orders), 3)
+        self.assertEqual(len(orders), 5)
         self.assertTrue(all(order["ingredient_name"] == "Ground beef" for order in orders))
         self.assertTrue(all(order["user_uuid"] == self.user_id for order in orders))
 

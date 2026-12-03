@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated
 
@@ -70,6 +70,10 @@ def order_response(order, order_type: str) -> IngredientOrderRead:
         ingredient_sku=order.ingredient.sku,
         location_id=order.location_id,
         quantity=float(order.quantity),
+        unit_price=float(order.unit_price) if order.unit_price is not None else None,
+        waste_reason=getattr(order, "waste_reason", None) if order_type == "outbound" else None,
+        supplier_id=getattr(order, "supplier_id", None) if order_type == "inbound" else None,
+        expected_unit_price=None,
         created_at=order.created_at,
         user_uuid=order.user_uuid,
     )
@@ -100,7 +104,19 @@ def get_ingredient(
     ingredient_id: IngredientId, session: DatabaseSession, location_id: LocationId,
 ):
     ingredient = ingredient_or_404(session, ingredient_id)
-    return ingredient_response(ingredient, stock_totals(session, location_id).get(ingredient_id, Decimal(0)))
+    current_stock = stock_totals(session, location_id).get(ingredient_id, Decimal(0))
+    period_start = datetime.now(timezone.utc) - timedelta(days=30)
+    recent_usage = session.exec(
+        select(func.sum(IngredientExit.quantity))
+        .where(IngredientExit.ingredient_id == ingredient_id)
+        .where(IngredientExit.location_id == location_id)
+        .where(IngredientExit.created_at >= period_start)
+    ).one()
+    daily_usage = (recent_usage or Decimal(0)) / Decimal(30)
+    days_until_stockout = float(current_stock / daily_usage) if daily_usage > 0 else None
+    response = ingredient_response(ingredient, current_stock)
+    response.daysUntilStockout = days_until_stockout
+    return response
 
 
 @router.post("/orders/inbound", response_model=IngredientEntryRead, status_code=201)
@@ -108,6 +124,14 @@ def create_inbound_order(
     payload: IngredientEntryCreate, session: DatabaseSession, current_user: CurrentUser,
 ):
     ingredient_or_404(session, payload.ingredient_id)
+    prior_price = session.exec(
+        select(IngredientEntry.unit_price)
+        .where(IngredientEntry.ingredient_id == payload.ingredient_id)
+        .where(IngredientEntry.location_id == payload.location_id)
+        .where(IngredientEntry.unit_price.is_not(None))
+        .order_by(IngredientEntry.created_at.desc(), IngredientEntry.id.desc())
+        .limit(1)
+    ).first()
     order = IngredientEntry(
         **payload.model_dump(),
         created_at=datetime.now(timezone.utc),
@@ -121,6 +145,9 @@ def create_inbound_order(
         ingredient_id=order.ingredient_id,
         location_id=order.location_id,
         quantity=float(order.quantity),
+        unit_price=float(order.unit_price) if order.unit_price is not None else None,
+        expected_unit_price=float(prior_price) if prior_price is not None else None,
+        supplier_id=order.supplier_id,
         created_at=order.created_at,
         user_uuid=order.user_uuid,
     )
@@ -150,6 +177,8 @@ def create_outbound_order(
         ingredient_id=order.ingredient_id,
         location_id=order.location_id,
         quantity=float(order.quantity),
+        unit_price=float(order.unit_price) if order.unit_price is not None else None,
+        waste_reason=order.waste_reason,
         created_at=order.created_at,
         user_uuid=order.user_uuid,
     )
