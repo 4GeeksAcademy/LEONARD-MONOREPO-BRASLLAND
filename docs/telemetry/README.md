@@ -2,7 +2,7 @@
 
 ## Overview
 
-This directory contains Brasaland's comprehensive telemetry strategy for the inventory management system. The plan identifies **32 distinct events** across **7 categories**, designed to answer both mandatory business questions and emerging operational needs.
+This directory contains Brasaland's telemetry strategy for the inventory management system. The plan defines **34 distinct events** across **7 categories**, with **five mandatory** events and the remainder explicitly self-identified.
 
 **Current Status:** ✅ Design Phase Complete; frontend capture and the validation-only receiver are implemented. Persistence remains for Phase 3.
 
@@ -12,7 +12,9 @@ The backoffice reads `NEXT_PUBLIC_TELEMETRY_ENDPOINT` at build time through its 
 
 The client batches events every 10 seconds or at 20 events, retries failed sends up to three times with exponential backoff, and uses `sendBeacon` when the page is hidden. It enforces each event's property allowlist from `event-schemas.json`.
 
-Current backoffice instrumentation covers session start/login success and expiry, page views, frontend errors, sampled API latency, product stock queries, stock validation failures, outbound order creation where the approved integer quantity schema can represent the order, and inventory action outcomes. Inbound orders lack supplier and cost data; the current model has no configured minimum-stock threshold or consumption-rate estimate; rejected direct stock edits have no supported edit endpoint or UI; and failed logins occur in the separate tracker login flow. Those events cannot be emitted accurately from this backoffice yet.
+Current backoffice instrumentation covers session start/login success and expiry, page views, frontend errors, sampled API latency, product stock queries, stock validation failures, outbound order creation where the contract supports it, and inventory action outcomes. Inventory entries/exits accept user-entered unit prices and supplier IDs, and outbound waste can carry a selected reason; these persisted facts support inbound, waste, and same-location price-variance events. Threshold events use persisted outbound consumption over the preceding 30 days and a one-hour per-product/location throttle. Rejected direct stock edits have no supported edit endpoint or UI, so that event is not fabricated. Failed logins occur in the separate tracker login flow.
+
+**Database deployment note:** this repository initializes tables with `SQLModel.metadata.create_all`; there is no migration framework. That creates missing tables but does not add the new nullable price, supplier, and waste columns to an existing database. Apply an appropriate database migration before deploying this change against an existing inventory database.
 
 ---
 
@@ -20,20 +22,21 @@ Current backoffice instrumentation covers session start/login success and expiry
 
 ### 1. **telemetry-plan.md** (Primary Design Document)
 - **9 sections** covering strategy, catalogue, envelope design, delivery strategy, and implementation
-- Identifies **32 events**: 3 mandatory (from CONTEXT.md) + 29 identified opportunities
+- Identifies **34 events**: 5 mandatory + 29 self-identified opportunities
 - Hypothesis-driven: each event completes the sentence "We capture X because we need to know Y, which allows us to make decision Z"
 - **Stream vs. Batch classification**: 7 stream events (real-time), 24 batch events (periodic aggregation)
 - **Privacy/PII strategies**: documents how sensitive data is handled (hashing, aggregation, exclusion, redaction)
 - **Implementation checklist**: ready for developer handoff
 
 ### 2. **event-schemas.json** (Structured Event Definitions)
-- **JSON Schema draft-07** compliant file with all 32 events
+- **JSON Schema draft-07** compliant file with all 34 events
 - **Event Envelope definition**: the standard structure every event must follow
 - **Per-event specifications**:
   - `event_type`: entity_action format (e.g., `inbound_order_created`)
   - `description`: what the event captures
   - `properties`: explicit allowlist of permitted keys (prevents data leakage)
   - `mandatory`: boolean flag indicating BRIEFING requirement
+  - `label`: explicit `MANDATORY` or `SELF-IDENTIFIED` classification
   - `stream_or_batch`: delivery strategy
   - `contains_pii`/`contains_sensitive_data`: privacy flags
   - `sensitive_data_strategy`: how to handle PII/sensitive data
@@ -46,17 +49,25 @@ Current backoffice instrumentation covers session start/login success and expiry
 - Event categories reference
 - FAQ and troubleshooting
 
+The schema and primary plan contain the full 34-event inventory. This guide highlights the mandatory subset; `user_login_successful` is self-identified, not mandatory.
+
 ---
 
-## 🎯 Mandatory Metrics (From CONTEXT.md)
+## 🎯 Mandatory Events
 
-These 3 events are **non-negotiable** and must be instrumented first:
+These five events are mandatory. Event names and payload requirements are defined by `event-schemas.json`; the implementation status is explicit so a contract is not confused with an already-operational producer:
 
 | Event | Category | Hypothesis | Decision |
 |-------|----------|-----------|----------|
-| `stock_threshold_breached` | inventory_operations | Stock levels fall below minimum | Procurement places emergency orders immediately |
-| `direct_stock_edit_rejected` | inventory_operations_security | Operators attempt unauthorized direct edits | Security/compliance confirms constraint enforcement |
-| `user_login_successful` | authentication | User authenticates successfully | Operations verifies all locations maintain activity |
+| `inbound_order_created` | inventory_operations | Record a received ingredient delivery with actual supplier and price | Procurement tracks supplier performance and costs |
+| `stock_threshold_triggered` | inventory_operations | Stock crosses configured minimum with a valid estimate | Procurement places emergency orders |
+| `direct_stock_edit_rejected` | inventory_operations_security | A genuine direct-edit attempt is rejected | Security/compliance confirms constraint enforcement |
+| `stock_waste_registered` | inventory_operations | Record waste reason and cost | Operations reduces expiry, process errors, or loss |
+| `ingredient_price_variance_detected` | inventory_operations | Compare actual price with same-location prior price | Procurement investigates price changes |
+
+Inbound, waste, and price-variance events are emitted only when actual required input exists. The API calculates a 30-day consumption estimate, but the application has no configured per-product minimum-stock threshold; `stock_threshold_triggered` is therefore not emitted until that threshold has a business-approved source of truth. The application does not currently support a direct-stock-edit action, so `direct_stock_edit_rejected` remains contractually mandatory but cannot truthfully be produced until such an attempt/rejection workflow exists.
+
+`user_login_successful` is self-identified. `/auth/me` has no location field, so the event omits `locationId` rather than using a placeholder.
 
 ---
 
@@ -67,7 +78,9 @@ Core business events tracking stock movements, orders, thresholds, and validatio
 
 - `inbound_order_created` → `inbound_order_received`
 - `outbound_order_created` → `outbound_order_allocated` → `outbound_order_fulfilled` or `outbound_order_cancelled`
-- `stock_threshold_breached` (mandatory)
+- `stock_threshold_triggered` (mandatory)
+- `stock_waste_registered` (mandatory)
+- `ingredient_price_variance_detected` (mandatory)
 - `stock_validation_failed`
 - `product_stock_query`
 
@@ -83,7 +96,7 @@ Audit trail for unauthorized direct stock modification attempts.
 ### 3. **Authentication** (3 events)
 User login, session, and authentication flow tracking.
 
-- `user_login_successful` (mandatory, batch)
+- `user_login_successful` (self-identified, batch)
 - `session_created`
 - `session_expired`
 
@@ -190,7 +203,7 @@ Processed **immediately** when triggered; suitable for:
 - Audit trails (direct stock edit attempts)
 
 **Examples:**
-- `stock_threshold_breached` → 1-2 second SLA (enable emergency procurement)
+- `stock_threshold_triggered` → 1-2 second SLA (enable emergency procurement)
 - `direct_stock_edit_rejected` → <100ms SLA (audit compliance)
 - `service_error_occurred` (5xx) → <5 second SLA (immediate operational response)
 
@@ -237,7 +250,7 @@ Each event declares:
 | `user_login_failed` | ✅ PII (username) | Hash username | Only `userIdentifierHash` sent to analytics |
 | `direct_stock_edit_rejected` | ✅ PII (user ID) | Secure audit log + anonymized analytics copy | Full data in audit log; hashed user in analytics |
 | `api_request_completed` | ❌ No | None | Full properties sent to pipeline |
-| `stock_threshold_breached` | ❌ No | None | Full properties sent to pipeline |
+| `stock_threshold_triggered` | ❌ No | None | Full properties sent to pipeline |
 
 ---
 
@@ -254,7 +267,7 @@ High-frequency events must be throttled to prevent data explosion while preservi
 | `external_api_call` | Medium (service calls) | Sample 1 in 10 for high-volume services | Monitor reliability without oversampling |
 | `feature_flag_evaluated` | Very high (every request checks flags) | Sample 1 in 50 | Lightweight feature tracking |
 | `database_query_slow` | Low (slow queries only) | Dedup same query type per 5 min | Alert once per 5 min per query type, not every occurrence |
-| `stock_threshold_breached` | Low (threshold crosses rare) | 1 alert per product per location per 1 hour | Prevent alert spam if threshold oscillates |
+| `stock_threshold_triggered` | Low (threshold crosses rare) | 1 alert per product per location per 1 hour | Prevent alert spam if threshold oscillates |
 
 **Key Principle:** Throttling is **deterministic** (hash-based sampling) so no event is "lost" — the same requestId always hashes the same way.
 
@@ -328,8 +341,8 @@ async def create_inbound_order(order: InboundOrderRequest, request: Request):
 
 ### Validation Checklist Before Deployment
 
-- [ ] All 32 events implemented
-- [ ] All mandatory events (3 total) emit correctly
+- [ ] All 34 events implemented
+- [ ] All five mandatory events emit correctly
 - [ ] All properties match allowlist (no extra keys)
 - [ ] No PII/sensitive data outside sanitization strategy
 - [ ] Stream events (7 total) emit to message queue with <1s latency
@@ -352,7 +365,7 @@ async def create_inbound_order(order: InboundOrderRequest, request: Request):
 - `stock_validation_failed`, `product_stock_query`
 
 **Stock Alerts (1 event)**
-- `stock_threshold_breached` ⚠️ **Stream, Real-time**
+- `stock_threshold_triggered` ⚠️ **Stream, Real-time**
 
 **Security (3 events)**
 - `direct_stock_edit_rejected` ⚠️ **Stream, Audit**
@@ -381,7 +394,7 @@ async def create_inbound_order(order: InboundOrderRequest, request: Request):
 ### By Delivery Strategy
 
 **Stream (Real-time, 7 events)**
-- `stock_threshold_breached`
+- `stock_threshold_triggered`
 - `direct_stock_edit_rejected`
 - `user_login_failed` (threshold alert)
 - `service_error_occurred` (critical 5xx)
@@ -542,13 +555,13 @@ A: Never emit PII without hashing. Hashing strategy in `sensitive_data_strategy`
 
 ## 📈 Success Metrics (Month 1)
 
-- [ ] All 32 events successfully emitted in production
-- [ ] 100% of mandatory events (3) have >99.9% emission rate
+- [ ] All 34 events successfully emitted in production
+- [ ] 100% of mandatory events (5) have >99.9% emission rate
 - [ ] Stream events <1s latency measured end-to-end
 - [ ] Zero PII/sensitive data in analytics pipeline (compliance audit)
 - [ ] Operations answers at least 3 questions from mandatory metrics
   - "How many orders per day?" → Yes, via `outbound_order_created` batch
-  - "Stock threshold alerts?" → Yes, via `stock_threshold_breached` stream
+  - "Stock threshold alerts?" → Yes, via `stock_threshold_triggered` stream
   - "Failed direct edits?" → Yes, via `direct_stock_edit_rejected` audit trail
 
 ---

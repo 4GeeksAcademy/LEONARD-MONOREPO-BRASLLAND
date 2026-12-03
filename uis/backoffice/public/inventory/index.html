@@ -41,6 +41,9 @@
             <label class="full-width">Ingredient<select id="ingredient" required disabled><option value="">Select an ingredient</option></select></label>
             <p id="stock-status" class="stock-status full-width" role="status" aria-live="polite" hidden>Select an ingredient to see available stock.</p>
             <label class="full-width">Quantity<input id="quantity" name="quantity" type="number" min="0.001" max="99999999999.999" step="0.001" required disabled aria-describedby="stock-status quantity-warning quantity-error" /></label>
+            <label id="unit-price-field" class="full-width" hidden>Unit price<input id="unit-price" name="unit_price" type="number" min="0.001" max="99999999999.999" step="0.001" disabled /></label>
+            <label id="supplier-field" class="full-width" hidden>Supplier ID (optional; enter the verified supplier ID)<input id="supplier-id" name="supplier_id" type="text" maxlength="64" disabled /></label>
+            <label id="waste-reason-field" class="full-width" hidden>Exit reason<select id="waste-reason" name="waste_reason" disabled><option value="">Not waste</option><option value="expired">Expired</option><option value="kitchen error">Kitchen error</option><option value="theft">Theft</option></select></label>
           </div>
           <p id="quantity-warning" class="inventory-warning" role="alert" hidden></p>
           <p id="quantity-error" class="error-message" role="alert" hidden></p>

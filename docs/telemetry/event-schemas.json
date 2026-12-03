@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Brasaland Telemetry Event Schemas",
   "version": "1.0",
-  "description": "Complete schema definitions for all 32 telemetry events (3 mandatory) in the inventory system",
+  "description": "Complete schema definitions for all 34 telemetry events (5 mandatory) in the inventory system",
   "eventEnvelope": {
     "type": "object",
     "properties": {
@@ -33,7 +33,7 @@
       },
       "requestId": {
         "type": "string",
-        "description": "Correlation ID linking frontend\u2192backend\u2192logs"
+        "description": "Correlation ID linking frontend→backend→logs"
       },
       "properties": {
         "type": "object",
@@ -55,8 +55,8 @@
     {
       "event_type": "inbound_order_created",
       "category": "inventory_operations",
-      "mandatory": false,
-      "description": "An inbound order is registered in the system (e.g., from supplier)",
+      "mandatory": true,
+      "description": "[MANDATORY] An inbound order is registered in the system (e.g., from supplier)",
       "contains_pii": false,
       "contains_sensitive_data": true,
       "sensitive_data_strategy": "Order IDs retained for procurement; supplier IDs anonymised in analytics reports",
@@ -76,8 +76,24 @@
         },
         "locationId": {
           "type": "string",
+          "enum": [
+            "COL-01",
+            "COL-02",
+            "COL-03",
+            "COL-04",
+            "COL-05",
+            "COL-06",
+            "COL-07",
+            "COL-08",
+            "COL-09",
+            "COL-10",
+            "FLA-01",
+            "FLA-02",
+            "FLA-03",
+            "FLA-04"
+          ],
           "required": true,
-          "description": "Receiving location (COL-01 to COL-10, FLA-01 to FLA-04)"
+          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
         },
         "productCount": {
           "type": "integer",
@@ -85,7 +101,7 @@
           "description": "Number of distinct products"
         },
         "totalQuantity": {
-          "type": "integer",
+          "type": "number",
           "required": true,
           "description": "Total units ordered"
         },
@@ -96,8 +112,36 @@
         },
         "currency": {
           "type": "string",
+          "enum": [
+            "COP",
+            "USD"
+          ],
           "required": true,
-          "description": "COP or USD"
+          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "CO",
+            "US"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+        },
+        "productCategory": {
+          "type": "string",
+          "enum": [
+            "carne",
+            "verduras_y_hortalizas",
+            "salsas_y_condimentos",
+            "bebidas",
+            "packaging",
+            "productos_limpieza",
+            "lacteos",
+            "carbon_y_combustible"
+          ],
+          "required": true,
+          "description": "Brasaland product category"
         }
       },
       "property_allowlist": [
@@ -107,15 +151,19 @@
         "productCount",
         "totalQuantity",
         "totalCost",
-        "currency"
+        "currency",
+        "country",
+        "productCategory"
       ],
-      "decision_enabled": "Procurement can track order-to-receipt time; measure supplier performance; identify seasonal demand"
+      "decision_enabled": "Procurement can track order-to-receipt time; measure supplier performance; identify seasonal demand",
+      "classification": "mandatory",
+      "label": "MANDATORY"
     },
     {
       "event_type": "outbound_order_created",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "A location places an outbound order (request for stock from warehouse)",
+      "description": "[SELF-IDENTIFIED] A location places an outbound order (request for stock from warehouse)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -160,13 +208,15 @@
         "totalQuantity",
         "priority"
       ],
-      "decision_enabled": "Mariana can answer 'how many orders per day'; identify peak demand times; forecast capacity needs"
+      "decision_enabled": "Mariana can answer 'how many orders per day'; identify peak demand times; forecast capacity needs",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
-      "event_type": "stock_threshold_breached",
+      "event_type": "stock_threshold_triggered",
       "category": "inventory_operations",
       "mandatory": true,
-      "description": "Stock for a product at a location falls below minimum threshold (ALERT EVENT)",
+      "description": "[MANDATORY] Stock for a product at a location falls below minimum threshold (ALERT EVENT)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -181,16 +231,32 @@
         },
         "locationId": {
           "type": "string",
+          "enum": [
+            "COL-01",
+            "COL-02",
+            "COL-03",
+            "COL-04",
+            "COL-05",
+            "COL-06",
+            "COL-07",
+            "COL-08",
+            "COL-09",
+            "COL-10",
+            "FLA-01",
+            "FLA-02",
+            "FLA-03",
+            "FLA-04"
+          ],
           "required": true,
-          "description": "Location where threshold breached"
+          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
         },
         "currentStock": {
-          "type": "integer",
+          "type": "number",
           "required": true,
           "description": "Current quantity on hand"
         },
         "minimumThreshold": {
-          "type": "integer",
+          "type": "number",
           "required": true,
           "description": "Configured minimum level"
         },
@@ -198,6 +264,39 @@
           "type": "number",
           "required": true,
           "description": "Estimated days until zero (based on consumption rate)"
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "CO",
+            "US"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "COP",
+            "USD"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+        },
+        "productCategory": {
+          "type": "string",
+          "enum": [
+            "carne",
+            "verduras_y_hortalizas",
+            "salsas_y_condimentos",
+            "bebidas",
+            "packaging",
+            "productos_limpieza",
+            "lacteos",
+            "carbon_y_combustible"
+          ],
+          "required": true,
+          "description": "Brasaland product category"
         }
       },
       "property_allowlist": [
@@ -205,15 +304,20 @@
         "locationId",
         "currentStock",
         "minimumThreshold",
-        "daysUntilStockout"
+        "daysUntilStockout",
+        "country",
+        "currency",
+        "productCategory"
       ],
-      "decision_enabled": "Procurement team is alerted to place emergency orders immediately; prevent service disruption"
+      "decision_enabled": "Procurement team is alerted to place emergency orders immediately; prevent service disruption",
+      "classification": "mandatory",
+      "label": "MANDATORY"
     },
     {
       "event_type": "direct_stock_edit_rejected",
       "category": "inventory_operations_security",
       "mandatory": true,
-      "description": "An operator attempts to modify stock directly; the system rejects the action (AUDIT LOG)",
+      "description": "[MANDATORY] An operator attempts to modify stock directly; the system rejects the action (AUDIT LOG)",
       "contains_pii": true,
       "contains_sensitive_data": true,
       "sensitive_data_strategy": "Stored in secure audit log with restricted access; anonymised user hash in analytics",
@@ -228,8 +332,24 @@
         },
         "locationId": {
           "type": "string",
+          "enum": [
+            "COL-01",
+            "COL-02",
+            "COL-03",
+            "COL-04",
+            "COL-05",
+            "COL-06",
+            "COL-07",
+            "COL-08",
+            "COL-09",
+            "COL-10",
+            "FLA-01",
+            "FLA-02",
+            "FLA-03",
+            "FLA-04"
+          ],
           "required": true,
-          "description": "Location of attempted edit"
+          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
         },
         "productId": {
           "type": "string",
@@ -256,6 +376,39 @@
           "format": "date-time",
           "required": true,
           "description": "When attempt occurred"
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "CO",
+            "US"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "COP",
+            "USD"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+        },
+        "productCategory": {
+          "type": "string",
+          "enum": [
+            "carne",
+            "verduras_y_hortalizas",
+            "salsas_y_condimentos",
+            "bebidas",
+            "packaging",
+            "productos_limpieza",
+            "lacteos",
+            "carbon_y_combustible"
+          ],
+          "required": true,
+          "description": "Brasaland product category"
         }
       },
       "property_allowlist": [
@@ -264,15 +417,20 @@
         "productId",
         "attemptedQuantityChange",
         "rejectionReason",
-        "timestamp"
+        "timestamp",
+        "country",
+        "currency",
+        "productCategory"
       ],
-      "decision_enabled": "Security team audits unauthorized attempts; compliance verifies system enforces constraints; operations confirms no bypass possible"
+      "decision_enabled": "Security team audits unauthorized attempts; compliance verifies system enforces constraints; operations confirms no bypass possible",
+      "classification": "mandatory",
+      "label": "MANDATORY"
     },
     {
       "event_type": "stock_validation_failed",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Stock operation fails validation (negative quantity, invalid SKU, format error, etc.)",
+      "description": "[SELF-IDENTIFIED] Stock operation fails validation (negative quantity, invalid SKU, format error, etc.)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -294,8 +452,9 @@
         },
         "productId": {
           "type": "string",
-          "required": true,
-          "description": "Product involved (or 'unknown' if unreadable)"
+          "required": false,
+          "description": "Product SKU, or null when the SKU is unavailable",
+          "nullable": true
         },
         "locationId": {
           "type": "string",
@@ -320,13 +479,15 @@
         "attemptedValue",
         "count"
       ],
-      "decision_enabled": "Operations identifies which products cause most errors; fix root causes (bad barcodes, training issues, etc.)"
+      "decision_enabled": "Operations identifies which products cause most errors; fix root causes (bad barcodes, training issues, etc.)",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "user_login_successful",
       "category": "authentication",
-      "mandatory": true,
-      "description": "User successfully authenticates and starts a session",
+      "mandatory": false,
+      "description": "[SELF-IDENTIFIED] User successfully authenticates and starts a session",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -341,8 +502,9 @@
         },
         "locationId": {
           "type": "string",
-          "required": true,
-          "description": "Location user is logging in from (if applicable)"
+          "required": false,
+          "description": "Location ID; nullable because the authentication response does not include location",
+          "nullable": true
         },
         "userRole": {
           "type": "string",
@@ -372,13 +534,15 @@
         "userRole",
         "authMethod"
       ],
-      "decision_enabled": "Operations verifies all locations are logging in; identify locations with zero activity that may have issues"
+      "decision_enabled": "Operations verifies all locations are logging in; identify locations with zero activity that may have issues",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "user_login_failed",
       "category": "authentication_security",
       "mandatory": false,
-      "description": "User provides invalid credentials or authentication fails (THRESHOLD ALERT)",
+      "description": "[SELF-IDENTIFIED] User provides invalid credentials or authentication fails (THRESHOLD ALERT)",
       "contains_pii": true,
       "contains_sensitive_data": true,
       "sensitive_data_strategy": "Never log full username/email; only hash + count. Alert on threshold: >3 fails per user per 10 min",
@@ -413,13 +577,15 @@
         "failureReason",
         "attemptCount"
       ],
-      "decision_enabled": "Security team detects credential compromise attempts; alert on brute force patterns; Ashley can reset locked accounts"
+      "decision_enabled": "Security team detects credential compromise attempts; alert on brute force patterns; Ashley can reset locked accounts",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "api_request_completed",
       "category": "performance",
       "mandatory": false,
-      "description": "API request completes (latency tracking; sampled 1 in 10 to control volume)",
+      "description": "[SELF-IDENTIFIED] API request completes (latency tracking; sampled 1 in 10 to control volume)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -467,13 +633,15 @@
         "durationMs",
         "locationId"
       ],
-      "decision_enabled": "Infrastructure team identifies performance degradation; Nicol\u00e1s pinpoints bottlenecks; aggregates compute p50/p95/p99"
+      "decision_enabled": "Infrastructure team identifies performance degradation; Nicolás pinpoints bottlenecks; aggregates compute p50/p95/p99",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "service_error_occurred",
       "category": "performance_reliability",
       "mandatory": false,
-      "description": "Uncaught exception or service error (IMMEDIATE ALERT for critical errors)",
+      "description": "[SELF-IDENTIFIED] Uncaught exception or service error (IMMEDIATE ALERT for critical errors)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -520,13 +688,15 @@
         "severity",
         "count"
       ],
-      "decision_enabled": "Development team prioritizes fixes; Nicol\u00e1s measures system stability; identify patterns in failures"
+      "decision_enabled": "Development team prioritizes fixes; Nicolás measures system stability; identify patterns in failures",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "page_viewed",
       "category": "user_navigation",
       "mandatory": false,
-      "description": "User navigates to a backoffice page (throttled to 1 per 30s per page)",
+      "description": "[SELF-IDENTIFIED] User navigates to a backoffice page (throttled to 1 per 30s per page)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -561,13 +731,15 @@
         "locationId",
         "timeOnPage"
       ],
-      "decision_enabled": "Camila identifies which sections drive behavior; operations optimizes UI for high-traffic areas"
+      "decision_enabled": "Camila identifies which sections drive behavior; operations optimizes UI for high-traffic areas",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "feature_clicked",
       "category": "user_navigation",
       "mandatory": false,
-      "description": "User clicks a UI element (button, link, feature) with debounce 500ms",
+      "description": "[SELF-IDENTIFIED] User clicks a UI element (button, link, feature) with debounce 500ms",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -601,13 +773,15 @@
         "pageContext",
         "actionResult"
       ],
-      "decision_enabled": "Operations identifies abandoned features; redesign confusing workflows; Camila invests in features driving adoption"
+      "decision_enabled": "Operations identifies abandoned features; redesign confusing workflows; Camila invests in features driving adoption",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "workflow_abandoned",
       "category": "user_navigation",
       "mandatory": false,
-      "description": "User starts a multi-step workflow but exits without completing",
+      "description": "[SELF-IDENTIFIED] User starts a multi-step workflow but exits without completing",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -653,13 +827,222 @@
         "totalSteps",
         "abandonmentReason"
       ],
-      "decision_enabled": "Operations redesigns workflows causing high abandonment; identify missing features or confusing UX"
+      "decision_enabled": "Operations redesigns workflows causing high abandonment; identify missing features or confusing UX",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
+    },
+    {
+      "event_type": "stock_waste_registered",
+      "category": "inventory_operations",
+      "mandatory": true,
+      "classification": "mandatory",
+      "description": "[MANDATORY] A stock exit is registered with a waste reason.",
+      "contains_pii": false,
+      "contains_sensitive_data": false,
+      "sensitive_data_strategy": "none",
+      "stream_or_batch": "batch",
+      "batch_window": "weekly",
+      "throttle_rule": "none",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "required": true,
+          "description": "Product SKU"
+        },
+        "locationId": {
+          "type": "string",
+          "enum": [
+            "COL-01",
+            "COL-02",
+            "COL-03",
+            "COL-04",
+            "COL-05",
+            "COL-06",
+            "COL-07",
+            "COL-08",
+            "COL-09",
+            "COL-10",
+            "FLA-01",
+            "FLA-02",
+            "FLA-03",
+            "FLA-04"
+          ],
+          "required": true,
+          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
+        },
+        "productCategory": {
+          "type": "string",
+          "enum": [
+            "carne",
+            "verduras_y_hortalizas",
+            "salsas_y_condimentos",
+            "bebidas",
+            "packaging",
+            "productos_limpieza",
+            "lacteos",
+            "carbon_y_combustible"
+          ],
+          "required": true,
+          "description": "Brasaland product category"
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "CO",
+            "US"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "COP",
+            "USD"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+        },
+        "quantity": {
+          "type": "number",
+          "required": true,
+          "description": "Quantity of product wasted"
+        },
+        "cost": {
+          "type": "number",
+          "required": true,
+          "description": "Monetary cost of the wasted quantity"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "expired",
+            "kitchen error",
+            "theft"
+          ],
+          "required": true,
+          "description": "Waste reason"
+        }
+      },
+      "property_allowlist": [
+        "productId",
+        "locationId",
+        "productCategory",
+        "country",
+        "currency",
+        "quantity",
+        "cost",
+        "reason"
+      ],
+      "decision_enabled": "Operations can quantify weekly waste cost by location, product category, and reason.",
+      "label": "MANDATORY"
+    },
+    {
+      "event_type": "ingredient_price_variance_detected",
+      "category": "inventory_operations",
+      "mandatory": true,
+      "classification": "mandatory",
+      "description": "[MANDATORY] An inbound ingredient price differs from its expected price.",
+      "contains_pii": false,
+      "contains_sensitive_data": false,
+      "sensitive_data_strategy": "none",
+      "stream_or_batch": "batch",
+      "batch_window": "weekly",
+      "throttle_rule": "none",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "required": true,
+          "description": "Product SKU"
+        },
+        "locationId": {
+          "type": "string",
+          "enum": [
+            "COL-01",
+            "COL-02",
+            "COL-03",
+            "COL-04",
+            "COL-05",
+            "COL-06",
+            "COL-07",
+            "COL-08",
+            "COL-09",
+            "COL-10",
+            "FLA-01",
+            "FLA-02",
+            "FLA-03",
+            "FLA-04"
+          ],
+          "required": true,
+          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
+        },
+        "productCategory": {
+          "type": "string",
+          "enum": [
+            "carne",
+            "verduras_y_hortalizas",
+            "salsas_y_condimentos",
+            "bebidas",
+            "packaging",
+            "productos_limpieza",
+            "lacteos",
+            "carbon_y_combustible"
+          ],
+          "required": true,
+          "description": "Brasaland product category"
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "CO",
+            "US"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "COP",
+            "USD"
+          ],
+          "required": true,
+          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+        },
+        "expectedPrice": {
+          "type": "number",
+          "required": true,
+          "description": "Expected unit price in currency"
+        },
+        "actualPrice": {
+          "type": "number",
+          "required": true,
+          "description": "Actual unit price in currency"
+        },
+        "variance": {
+          "type": "number",
+          "required": true,
+          "description": "Actual price minus expected price in currency"
+        }
+      },
+      "property_allowlist": [
+        "productId",
+        "locationId",
+        "productCategory",
+        "country",
+        "currency",
+        "expectedPrice",
+        "actualPrice",
+        "variance"
+      ],
+      "decision_enabled": "Procurement can investigate weekly ingredient price changes by location and product category.",
+      "label": "MANDATORY"
     },
     {
       "event_type": "inbound_order_received",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Inbound order received and stock confirmed in system",
+      "description": "[SELF-IDENTIFIED] Inbound order received and stock confirmed in system",
       "contains_pii": false,
       "contains_sensitive_data": true,
       "sensitive_data_strategy": "Order IDs retained; supplier IDs anonymised in reports",
@@ -700,13 +1083,15 @@
         "totalUnitsReceived",
         "daysFromOrderToReceipt"
       ],
-      "decision_enabled": "Procurement measures supplier performance (lead time); identify slow suppliers"
+      "decision_enabled": "Procurement measures supplier performance (lead time); identify slow suppliers",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "outbound_order_allocated",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Stock reserved for an outbound order (inventory visibility update)",
+      "description": "[SELF-IDENTIFIED] Stock reserved for an outbound order (inventory visibility update)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -741,13 +1126,15 @@
         "allocatedQuantity",
         "availabilityPercentage"
       ],
-      "decision_enabled": "Real-time inventory visibility; identify if products are over-allocated; prevent double-booking"
+      "decision_enabled": "Real-time inventory visibility; identify if products are over-allocated; prevent double-booking",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "outbound_order_fulfilled",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Outbound order picked and shipped from warehouse",
+      "description": "[SELF-IDENTIFIED] Outbound order picked and shipped from warehouse",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -783,13 +1170,15 @@
         "shipmentTime",
         "minutesFromOrderToShip"
       ],
-      "decision_enabled": "Real-time fulfillment tracking; forecast delivery times; identify delays"
+      "decision_enabled": "Real-time fulfillment tracking; forecast delivery times; identify delays",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "outbound_order_cancelled",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Outbound order cancelled (stock released back to inventory)",
+      "description": "[SELF-IDENTIFIED] Outbound order cancelled (stock released back to inventory)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -830,13 +1219,15 @@
         "locationId",
         "unitsReleased"
       ],
-      "decision_enabled": "Operations root-causes cancellations; identify systemic issues; prevent repeat problems"
+      "decision_enabled": "Operations root-causes cancellations; identify systemic issues; prevent repeat problems",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "session_created",
       "category": "authentication",
       "mandatory": false,
-      "description": "User session starts",
+      "description": "[SELF-IDENTIFIED] User session starts",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -859,13 +1250,15 @@
         "sessionDurationSeconds",
         "locationId"
       ],
-      "decision_enabled": "Infrastructure plans capacity by hourly user load; operations knows peak hours"
+      "decision_enabled": "Infrastructure plans capacity by hourly user load; operations knows peak hours",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "session_expired",
       "category": "authentication",
       "mandatory": false,
-      "description": "User session times out or is invalidated",
+      "description": "[SELF-IDENTIFIED] User session times out or is invalidated",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -900,13 +1293,15 @@
         "expiryReason",
         "inactivityMinutes"
       ],
-      "decision_enabled": "Operations reviews if timeout settings are too aggressive; adjust to balance security/usability"
+      "decision_enabled": "Operations reviews if timeout settings are too aggressive; adjust to balance security/usability",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "permission_denied",
       "category": "authentication_security",
       "mandatory": false,
-      "description": "User attempts to access resource they don't have permission for",
+      "description": "[SELF-IDENTIFIED] User attempts to access resource they don't have permission for",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "Anonymise user ID in analytics; retain in audit log only",
@@ -954,13 +1349,15 @@
         "userRole",
         "action"
       ],
-      "decision_enabled": "Security audits permissions; operations fixes legitimate access issues; identify over-restrictions"
+      "decision_enabled": "Security audits permissions; operations fixes legitimate access issues; identify over-restrictions",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "database_query_slow",
       "category": "performance_reliability",
       "mandatory": false,
-      "description": "Database query exceeds 1 second duration (IMMEDIATE ALERT)",
+      "description": "[SELF-IDENTIFIED] Database query exceeds 1 second duration (IMMEDIATE ALERT)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1002,13 +1399,15 @@
         "table",
         "rowsAffected"
       ],
-      "decision_enabled": "Database team adds indexes; Nicol\u00e1s refactors queries; identify bottlenecks in schema"
+      "decision_enabled": "Database team adds indexes; Nicolás refactors queries; identify bottlenecks in schema",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "background_job_failed",
       "category": "performance_reliability",
       "mandatory": false,
-      "description": "Automated background job fails (e.g., nightly reconciliation) (IMMEDIATE ALERT)",
+      "description": "[SELF-IDENTIFIED] Automated background job fails (e.g., nightly reconciliation) (IMMEDIATE ALERT)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1043,13 +1442,15 @@
         "errorMessage",
         "retryAttempt"
       ],
-      "decision_enabled": "Operations manually intervenes; Nicol\u00e1s fixes broken processes before next run"
+      "decision_enabled": "Operations manually intervenes; Nicolás fixes broken processes before next run",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "product_stock_query",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Operator queries stock level for a product (decision-critical items identified)",
+      "description": "[SELF-IDENTIFIED] Operator queries stock level for a product (decision-critical items identified)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1078,13 +1479,15 @@
         "locationId",
         "queryCount"
       ],
-      "decision_enabled": "Operations identifies high-query products requiring priority monitoring; flag data quality issues"
+      "decision_enabled": "Operations identifies high-query products requiring priority monitoring; flag data quality issues",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "api_error_response",
       "category": "performance_reliability",
       "mandatory": false,
-      "description": "API request returns error status (4xx/5xx)",
+      "description": "[SELF-IDENTIFIED] API request returns error status (4xx/5xx)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1119,13 +1522,15 @@
         "errorMessage",
         "count"
       ],
-      "decision_enabled": "Operations identifies which endpoints fail most; development prioritizes fixes"
+      "decision_enabled": "Operations identifies which endpoints fail most; development prioritizes fixes",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "report_generated",
       "category": "user_navigation",
       "mandatory": false,
-      "description": "User generates a report (which reports are most used?)",
+      "description": "[SELF-IDENTIFIED] User generates a report (which reports are most used?)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1161,13 +1566,15 @@
         "generationTimeMs",
         "rowsIncluded"
       ],
-      "decision_enabled": "Camila prioritizes report improvements based on usage; identify unused reports to deprecate"
+      "decision_enabled": "Camila prioritizes report improvements based on usage; identify unused reports to deprecate",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "bulk_import_started",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Operator initiates bulk data import (CSV, spreadsheet, etc.)",
+      "description": "[SELF-IDENTIFIED] Operator initiates bulk data import (CSV, spreadsheet, etc.)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1207,13 +1614,15 @@
         "fileFormat",
         "recordCount"
       ],
-      "decision_enabled": "Operations tracks bulk operations; identify patterns in bulk imports that cause errors"
+      "decision_enabled": "Operations tracks bulk operations; identify patterns in bulk imports that cause errors",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "bulk_import_completed",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Bulk import finishes (success or partial success)",
+      "description": "[SELF-IDENTIFIED] Bulk import finishes (success or partial success)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1254,13 +1663,15 @@
         "failureCount",
         "durationSeconds"
       ],
-      "decision_enabled": "Operations reviews import success rates; identify data quality issues; optimize bulk processes"
+      "decision_enabled": "Operations reviews import success rates; identify data quality issues; optimize bulk processes",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "inventory_reconciliation_started",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Physical inventory reconciliation process begins (count vs. system)",
+      "description": "[SELF-IDENTIFIED] Physical inventory reconciliation process begins (count vs. system)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1289,13 +1700,15 @@
         "productsToCount",
         "scheduledDurationMinutes"
       ],
-      "decision_enabled": "Operations schedules reconciliation; infrastructure plans for downtime; identify bottleneck locations"
+      "decision_enabled": "Operations schedules reconciliation; infrastructure plans for downtime; identify bottleneck locations",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "inventory_reconciliation_completed",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Reconciliation finishes; discrepancies identified",
+      "description": "[SELF-IDENTIFIED] Reconciliation finishes; discrepancies identified",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1336,13 +1749,15 @@
         "discrepancyValue",
         "accuracyPercentage"
       ],
-      "decision_enabled": "Operations identifies locations with accuracy problems; root-cause data quality issues; invest in process improvements"
+      "decision_enabled": "Operations identifies locations with accuracy problems; root-cause data quality issues; invest in process improvements",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "supplier_performance_updated",
       "category": "inventory_operations",
       "mandatory": false,
-      "description": "Supplier performance metrics recalculated (order lead time, accuracy, etc.)",
+      "description": "[SELF-IDENTIFIED] Supplier performance metrics recalculated (order lead time, accuracy, etc.)",
       "contains_pii": false,
       "contains_sensitive_data": true,
       "sensitive_data_strategy": "Supplier IDs retained for procurement; anonymised in benchmarking reports",
@@ -1377,13 +1792,15 @@
         "onTimePercentage",
         "qualityScore"
       ],
-      "decision_enabled": "Procurement evaluates suppliers; negotiate better terms with reliable ones; replace underperforming suppliers"
+      "decision_enabled": "Procurement evaluates suppliers; negotiate better terms with reliable ones; replace underperforming suppliers",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "cache_invalidated",
       "category": "performance_reliability",
       "mandatory": false,
-      "description": "Cache entry invalidated (inventory snapshots, reports, etc.)",
+      "description": "[SELF-IDENTIFIED] Cache entry invalidated (inventory snapshots, reports, etc.)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1418,13 +1835,15 @@
         "invalidationReason",
         "count"
       ],
-      "decision_enabled": "Infrastructure optimizes cache TTLs; identify hot cache entries; balance freshness vs. performance"
+      "decision_enabled": "Infrastructure optimizes cache TTLs; identify hot cache entries; balance freshness vs. performance",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "external_api_call",
       "category": "performance_reliability",
       "mandatory": false,
-      "description": "Call to external service (payment gateway, email service, supplier API, etc.)",
+      "description": "[SELF-IDENTIFIED] Call to external service (payment gateway, email service, supplier API, etc.)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1459,13 +1878,15 @@
         "statusCode",
         "retryCount"
       ],
-      "decision_enabled": "Operations monitors external service reliability; identify timeout patterns; adjust retry logic"
+      "decision_enabled": "Operations monitors external service reliability; identify timeout patterns; adjust retry logic",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     },
     {
       "event_type": "feature_flag_evaluated",
       "category": "performance_reliability",
       "mandatory": false,
-      "description": "Feature flag checked (which flags are used? A/B test tracking)",
+      "description": "[SELF-IDENTIFIED] Feature flag checked (which flags are used? A/B test tracking)",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -1494,7 +1915,9 @@
         "flagValue",
         "userSegment"
       ],
-      "decision_enabled": "Product team analyzes feature adoption; Camila measures impact of experiments; control feature rollout"
+      "decision_enabled": "Product team analyzes feature adoption; Camila measures impact of experiments; control feature rollout",
+      "classification": "self_identified",
+      "label": "SELF-IDENTIFIED"
     }
   ]
 }
