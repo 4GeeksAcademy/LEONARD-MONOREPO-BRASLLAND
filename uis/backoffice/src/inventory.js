@@ -5,6 +5,13 @@ import '@fontsource/space-grotesk/latin-600.css';
 import { requireSession } from './auth.js';
 import { listIngredients, getIngredient, listOrders, registerOrder, rejectDirectStockEdit } from './inventory-api.js';
 import { getLocationDimensions, track } from './services/telemetry.js';
+import {
+  emitDirectStockEditRejected,
+  emitIngredientPriceVariance,
+  emitInboundOrderCreated,
+  emitStockThresholdTriggered,
+  emitStockWasteRegistered,
+} from './services/inventory-telemetry.js';
 import { createIcons, Flame, MapPin, Package, ArrowDownToLine, ArrowUpFromLine, History, RefreshCw, Check, Pencil } from 'lucide';
 
 const icons = { Flame, MapPin, Package, ArrowDownToLine, ArrowUpFromLine, History, RefreshCw, Check, Pencil };
@@ -191,14 +198,7 @@ if (await requireSession()) {
           const dimensions = getLocationDimensions(locationSelect.value, record.category);
           if (!dimensions) return;
           if (response === null || !Number.isInteger(attemptedChange)) {
-            track('direct_stock_edit_rejected', {
-              locationId: locationSelect.value,
-              productId: record.sku,
-              attemptedQuantityChange: 0,
-              rejectionReason: 'invalid_quantity',
-              timestamp: new Date().toISOString(),
-              ...dimensions,
-            });
+            emitDirectStockEditRejected(locationSelect.value, record, 0, 'invalid_quantity');
             return;
           }
           try {
@@ -208,14 +208,7 @@ if (await requireSession()) {
             });
           } catch (error) {
             if (error.status === 403) {
-              track('direct_stock_edit_rejected', {
-                locationId: locationSelect.value,
-                productId: record.sku,
-                attemptedQuantityChange: attemptedChange,
-                rejectionReason: 'no_order_reference',
-                timestamp: new Date().toISOString(),
-                ...dimensions,
-              });
+              emitDirectStockEditRejected(locationSelect.value, record, attemptedChange, 'no_order_reference');
             }
           }
         });
@@ -318,40 +311,16 @@ if (await requireSession()) {
       });
       const ingredient = ingredientsById.get(String(order.ingredient_id));
       const dimensions = ingredient && getLocationDimensions(order.location_id, ingredient.category);
-      if (dimensions && !outbound && order.supplier_id && Number.isFinite(order.quantity) && Number.isFinite(order.unit_price)) {
-        track('inbound_order_created', {
-          orderId: String(order.id), supplierId: order.supplier_id, productCount: 1,
-          totalQuantity: order.quantity, totalCost: order.quantity * order.unit_price,
-          ...dimensions,
-        });
-      }
-      if (dimensions && !outbound && Number.isFinite(order.expected_unit_price) && Number.isFinite(order.unit_price)) {
-        track('ingredient_price_variance_detected', {
-          productId: ingredient.sku, expectedPrice: order.expected_unit_price,
-          actualPrice: order.unit_price, variance: order.unit_price - order.expected_unit_price,
-          ...dimensions,
-        });
-      }
-      if (dimensions && outbound && order.waste_reason && Number.isFinite(order.unit_price)) {
-        track('stock_waste_registered', {
-          productId: ingredient.sku, quantity: order.quantity,
-          cost: order.quantity * order.unit_price, reason: order.waste_reason,
-          ...dimensions,
-        });
-      }
+      if (!outbound) emitInboundOrderCreated(order, ingredient);
+      if (!outbound) emitIngredientPriceVariance(order, ingredient);
+      if (outbound) emitStockWasteRegistered(order, ingredient);
       if (dimensions && outbound && previousStock !== null && Number.isFinite(order.quantity)) {
         const minimumStock = Number(ingredient.minimum_stock ?? 10);
         const remainingStock = previousStock - order.quantity;
         if (previousStock >= minimumStock && remainingStock < minimumStock) {
           const status = await getIngredient(order.ingredient_id, order.location_id).catch(() => null);
           if (status && Number.isFinite(status.daysUntilStockout)) {
-            track('stock_threshold_triggered', {
-              productId: ingredient.sku,
-              currentStock: remainingStock,
-              minimumThreshold: minimumStock,
-              daysUntilStockout: status.daysUntilStockout,
-              ...dimensions,
-            });
+            emitStockThresholdTriggered(order, ingredient, previousStock, remainingStock, status.daysUntilStockout);
           }
         }
       }

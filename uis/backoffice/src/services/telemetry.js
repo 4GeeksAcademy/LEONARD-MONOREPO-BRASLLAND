@@ -1,4 +1,4 @@
-import eventSchemas from '../../../../docs/telemetry/event-schemas.json';
+import eventSchemas from '../../../../docs/telemetry/event-schemas.json' with { type: 'json' };
 
 export const SCHEMA_VERSION = eventSchemas.version;
 
@@ -121,7 +121,7 @@ function flushWithBeacon() {
   }
 }
 
-async function flushQueue() {
+export async function flushQueue() {
   if (flushPromise) return flushPromise;
   if (!queue.length) return;
 
@@ -246,6 +246,25 @@ export function clearTelemetrySession() {
       return;
     }
   }
+}
+
+export function clearTelemetryQueue() {
+  queue = [];
+}
+
+export function getTelemetryQueue() {
+  return [...queue];
+}
+
+export async function flushTelemetryQueue(fetchImpl = fetch) {
+  if (!queue.length) return [];
+  const events = queue.splice(0, MAX_BATCH_SIZE);
+  await fetchImpl(ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ events }),
+  });
+  return events;
 }
 
 export function track(eventType, properties, requestId = uuid()) {
