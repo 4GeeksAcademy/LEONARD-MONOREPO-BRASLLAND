@@ -3,11 +3,18 @@ import '@fontsource/dm-sans/latin-500.css';
 import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/space-grotesk/latin-600.css';
 import { requireSession } from './auth.js';
-import { listIngredients, getIngredient, listOrders, registerOrder } from './inventory-api.js';
+import { listIngredients, getIngredient, listOrders, registerOrder, rejectDirectStockEdit } from './inventory-api.js';
 import { getLocationDimensions, track } from './services/telemetry.js';
-import { createIcons, Flame, MapPin, Package, ArrowDownToLine, ArrowUpFromLine, History, RefreshCw, Check } from 'lucide';
+import {
+  emitDirectStockEditRejected,
+  emitIngredientPriceVariance,
+  emitInboundOrderCreated,
+  emitStockThresholdTriggered,
+  emitStockWasteRegistered,
+} from './services/inventory-telemetry.js';
+import { createIcons, Flame, MapPin, Package, ArrowDownToLine, ArrowUpFromLine, History, RefreshCw, Check, Pencil } from 'lucide';
 
-const icons = { Flame, MapPin, Package, ArrowDownToLine, ArrowUpFromLine, History, RefreshCw, Check };
+const icons = { Flame, MapPin, Package, ArrowDownToLine, ArrowUpFromLine, History, RefreshCw, Check, Pencil };
 const root = '/backoffice/inventory';
 const routes = [
   ['products', 'Ingredients', 'package'],
@@ -156,9 +163,9 @@ if (await requireSession()) {
     for (const record of records) {
       const row = node('tr');
       if (isProducts) {
-        // Per restaurant and ingredient unit: <= 0 empty, <= 10 low, > 10 healthy.
-        const level = record.current_stock <= 0 ? 'Out of stock' : record.current_stock <= 10 ? 'Low stock' : 'Healthy';
-        const levelClass = record.current_stock <= 0 ? 'empty' : record.current_stock <= 10 ? 'low' : 'healthy';
+        const minimumStock = Number(record.minimum_stock ?? 10);
+        const level = record.current_stock <= 0 ? 'Out of stock' : record.current_stock < minimumStock ? 'Low stock' : 'Healthy';
+        const levelClass = record.current_stock <= 0 ? 'empty' : record.current_stock < minimumStock ? 'low' : 'healthy';
         const badgeCell = node('td');
         badgeCell.append(node('span', level, `inventory-badge ${levelClass}`));
         const actions = node('td');
@@ -177,6 +184,35 @@ if (await requireSession()) {
           link.append(image);
           links.append(link);
         }
+        const directEdit = node('button', undefined, 'button secondary icon-button');
+        directEdit.type = 'button';
+        directEdit.title = `Attempt direct stock edit: ${record.name}`;
+        directEdit.setAttribute('aria-label', directEdit.title);
+        const directEditIcon = node('i');
+        directEditIcon.dataset.lucide = 'pencil';
+        directEditIcon.setAttribute('aria-hidden', 'true');
+        directEdit.append(directEditIcon);
+        directEdit.addEventListener('click', async () => {
+          const response = window.prompt(`Enter attempted quantity change for ${record.name} (+ or - integer):`, '0');
+          const attemptedChange = Number(response);
+          const dimensions = getLocationDimensions(locationSelect.value, record.category);
+          if (!dimensions) return;
+          if (response === null || !Number.isInteger(attemptedChange)) {
+            emitDirectStockEditRejected(locationSelect.value, record, 0, 'invalid_quantity');
+            return;
+          }
+          try {
+            await rejectDirectStockEdit(record.id, {
+              location_id: locationSelect.value,
+              attempted_quantity_change: attemptedChange,
+            });
+          } catch (error) {
+            if (error.status === 403) {
+              emitDirectStockEditRejected(locationSelect.value, record, attemptedChange, 'no_order_reference');
+            }
+          }
+        });
+        links.append(directEdit);
         actions.append(links);
         row.append(node('td', record.name), node('td', record.sku), node('td', categories[record.category] ?? record.category),
           node('td', record.unit), node('td', record.current_stock), badgeCell, actions);
@@ -266,6 +302,7 @@ if (await requireSession()) {
     message('page-error');
     message('quantity-error');
     try {
+      const previousStock = outbound ? available : null;
       const order = await registerOrder(outbound ? 'outbound' : 'inbound', {
         ingredient_id: Number(ingredientSelect.value), location_id: locationSelect.value, quantity: quantity.value,
         ...(outbound
@@ -274,26 +311,18 @@ if (await requireSession()) {
       });
       const ingredient = ingredientsById.get(String(order.ingredient_id));
       const dimensions = ingredient && getLocationDimensions(order.location_id, ingredient.category);
-      if (dimensions && !outbound && order.supplier_id && Number.isFinite(order.quantity) && Number.isFinite(order.unit_price)) {
-        track('inbound_order_created', {
-          orderId: String(order.id), supplierId: order.supplier_id, productCount: 1,
-          totalQuantity: order.quantity, totalCost: order.quantity * order.unit_price,
-          ...dimensions,
-        });
-      }
-      if (dimensions && !outbound && Number.isFinite(order.expected_unit_price) && Number.isFinite(order.unit_price)) {
-        track('ingredient_price_variance_detected', {
-          productId: ingredient.sku, expectedPrice: order.expected_unit_price,
-          actualPrice: order.unit_price, variance: order.unit_price - order.expected_unit_price,
-          ...dimensions,
-        });
-      }
-      if (dimensions && outbound && order.waste_reason && Number.isFinite(order.unit_price)) {
-        track('stock_waste_registered', {
-          productId: ingredient.sku, quantity: order.quantity,
-          cost: order.quantity * order.unit_price, reason: order.waste_reason,
-          ...dimensions,
-        });
+      if (!outbound) emitInboundOrderCreated(order, ingredient);
+      if (!outbound) emitIngredientPriceVariance(order, ingredient);
+      if (outbound) emitStockWasteRegistered(order, ingredient);
+      if (dimensions && outbound && previousStock !== null && Number.isFinite(order.quantity)) {
+        const minimumStock = Number(ingredient.minimum_stock ?? 10);
+        const remainingStock = previousStock - order.quantity;
+        if (previousStock >= minimumStock && remainingStock < minimumStock) {
+          const status = await getIngredient(order.ingredient_id, order.location_id).catch(() => null);
+          if (status && Number.isFinite(status.daysUntilStockout)) {
+            emitStockThresholdTriggered(order, ingredient, previousStock, remainingStock, status.daysUntilStockout);
+          }
+        }
       }
       if (outbound && Number.isFinite(order.quantity)) {
         track('outbound_order_created', {

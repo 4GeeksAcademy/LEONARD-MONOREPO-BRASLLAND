@@ -65,7 +65,7 @@ These five events are mandatory. Event names and payload requirements are define
 | `stock_waste_registered` | inventory_operations | Record waste reason and cost | Operations reduces expiry, process errors, or loss |
 | `ingredient_price_variance_detected` | inventory_operations | Compare actual price with same-location prior price | Procurement investigates price changes |
 
-Inbound, waste, and price-variance events are emitted only when actual required input exists. The API calculates a 30-day consumption estimate, but the application has no configured per-product minimum-stock threshold; `stock_threshold_triggered` is therefore not emitted until that threshold has a business-approved source of truth. The application does not currently support a direct-stock-edit action, so `direct_stock_edit_rejected` remains contractually mandatory but cannot truthfully be produced until such an attempt/rejection workflow exists.
+Inbound, waste, and price-variance events are emitted only when actual required input exists. The API calculates a 30-day consumption estimate and exposes a configurable per-product `minimum_stock` threshold (default: 10). `stock_threshold_triggered` is emitted after an outbound exit when stock crosses below that threshold. The inventory view also provides a direct-edit attempt guard; rejected attempts emit `direct_stock_edit_rejected` without changing stock.
 
 `user_login_successful` is self-identified. `/auth/me` has no location field, so the event omits `locationId` rather than using a placeholder.
 

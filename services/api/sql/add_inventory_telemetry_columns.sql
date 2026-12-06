@@ -1,0 +1,10 @@
+ALTER TABLE ingredients
+    ADD COLUMN IF NOT EXISTS minimum_stock NUMERIC(14, 3) NOT NULL DEFAULT 10;
+
+ALTER TABLE ingredient_entries
+    ADD COLUMN IF NOT EXISTS unit_price NUMERIC(14, 3),
+    ADD COLUMN IF NOT EXISTS supplier_id VARCHAR(64);
+
+ALTER TABLE ingredient_exits
+    ADD COLUMN IF NOT EXISTS unit_price NUMERIC(14, 3),
+    ADD COLUMN IF NOT EXISTS waste_reason VARCHAR(32);

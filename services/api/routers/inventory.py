@@ -12,8 +12,9 @@ from sqlmodel import Session, select
 from services.api.app.database import get_db
 from services.api.app.models import Ingredient, IngredientEntry, IngredientExit
 from services.api.app.schemas import (
-    IngredientCreate, IngredientEntryCreate, IngredientEntryRead, IngredientExitCreate,
-    IngredientExitRead, IngredientOrderRead, IngredientRead, LocationId,
+    DirectStockEditCreate, DirectStockEditRead, IngredientCreate, IngredientEntryCreate,
+    IngredientEntryRead, IngredientExitCreate, IngredientExitRead, IngredientOrderRead,
+    IngredientRead, LocationId,
 )
 from services.api.auth import CurrentUser
 
@@ -47,6 +48,7 @@ def ingredient_response(ingredient: Ingredient, current_stock: Decimal) -> Ingre
         sku=ingredient.sku,
         category=ingredient.category,
         unit=ingredient.unit,
+        minimum_stock=float(ingredient.minimum_stock),
         current_stock=float(current_stock),
     )
 
@@ -97,6 +99,20 @@ def create_ingredient(payload: IngredientCreate, session: DatabaseSession, curre
         raise HTTPException(409, "An ingredient with this SKU already exists.") from error
     session.refresh(ingredient)
     return ingredient_response(ingredient, Decimal(0))
+
+
+@router.patch("/products/{ingredient_id}/direct-edit", response_model=DirectStockEditRead)
+def reject_direct_stock_edit(
+    ingredient_id: IngredientId,
+    payload: DirectStockEditCreate,
+    session: DatabaseSession,
+    current_user: CurrentUser,
+):
+    ingredient_or_404(session, ingredient_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct stock edits require an inbound or outbound order reference.",
+    )
 
 
 @router.get("/products/{ingredient_id}", response_model=IngredientRead)

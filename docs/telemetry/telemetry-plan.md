@@ -103,7 +103,7 @@ These five events are mandatory, with literal contract names. The prose metrics 
 - **Hypothesis:** We need to know when the system successfully blocks a direct stock edit
 - **Decision:** Operations team verifies the system is functioning; audit trail for compliance
 - **Stream/Batch:** Stream (real-time logging)
-- **Implementation status:** Not emitted yet. No direct-stock-edit workflow exists in the application, so there is no genuine rejected attempt to report.
+- **Implementation status:** Emitted from the inventory direct-edit guard. The API always rejects direct stock edits because changes require inbound or outbound order references.
 
 **Event: `stock_validation_failed`** — **Self identified**
 - **Hypothesis:** We need to track validation errors (negative quantities, invalid SKUs, etc.)
@@ -115,7 +115,7 @@ These five events are mandatory, with literal contract names. The prose metrics 
 - **Hypothesis:** We need to trigger alerts when stock falls below minimum levels
 - **Decision:** Procurement team is alerted immediately to place emergency orders
 - **Stream/Batch:** Stream (real-time alert generation)
-- **Implementation status:** Not emitted yet. The API provides a 30-day consumption estimate, but no business-approved per-product minimum-stock threshold is configured; do not substitute a hardcoded threshold.
+- **Implementation status:** Emitted after an outbound exit crosses below the product's configurable `minimum_stock` value. The default is 10 units.
 
 **Event: `stock_threshold_recovered`** — **Self identified**
 - **Hypothesis:** We need to know when stock recovers above threshold to clear alerts

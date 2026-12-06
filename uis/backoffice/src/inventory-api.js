@@ -34,3 +34,7 @@ export const listIngredients = location => request(`/products?${new URLSearchPar
 export const getIngredient = (identifier, location) => request(`/products/${encodeURIComponent(identifier)}?${new URLSearchParams({ location_id: location })}`);
 export const listOrders = () => request('/orders');
 export const registerOrder = (direction, payload) => request(`/orders/${direction}`, { method: 'POST', body: JSON.stringify(payload) });
+export const rejectDirectStockEdit = (identifier, payload) => request(
+  `/products/${encodeURIComponent(identifier)}/direct-edit`,
+  { method: 'PATCH', body: JSON.stringify(payload) },
+);
