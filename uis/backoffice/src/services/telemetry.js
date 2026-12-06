@@ -255,6 +255,10 @@ export function track(eventType, properties, requestId = uuid()) {
     return;
   }
   if (eventType === 'api_request_completed' && !shouldSampleApiEvent(requestId)) return;
+  if (eventType === 'direct_stock_edit_rejected') {
+    if (properties.userId === undefined) properties.userId = currentUserId;
+    if (properties.timestamp === undefined) properties.timestamp = new Date().toISOString();
+  }
 
   const allowlist = new Set(definition.property_allowlist);
   const unexpected = Object.keys(properties).filter(key => !allowlist.has(key));

@@ -24,6 +24,7 @@ class IngredientCreate(BaseModel):
     sku: str = Field(min_length=1, max_length=64)
     category: IngredientCategory
     unit: str = Field(min_length=1, max_length=24)
+    minimum_stock: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)] = Decimal("10")
 
 
 class IngredientRead(IngredientCreate):
@@ -51,6 +52,18 @@ class IngredientExitCreate(IngredientEntryCreate):
         if self.waste_reason is not None and self.unit_price is None:
             raise ValueError("A unit price is required when an exit is classified as waste.")
         return self
+
+
+class DirectStockEditCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: LocationId
+    attempted_quantity_change: int
+
+
+class DirectStockEditRead(BaseModel):
+    rejected: bool = True
+    rejection_reason: Literal["no_order_reference"] = "no_order_reference"
 
 
 class IngredientEntryRead(BaseModel):

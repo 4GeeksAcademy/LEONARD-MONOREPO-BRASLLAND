@@ -21,6 +21,7 @@ class Ingredient(SQLModel, table=True):
     sku: str = Field(max_length=64, unique=True, index=True)
     category: str = Field(max_length=40)
     unit: str = Field(max_length=24)
+    minimum_stock: Decimal = Field(default=Decimal("10"), sa_column=Column(Numeric(14, 3), nullable=False, server_default="10"))
 
     entries: list["IngredientEntry"] = Relationship(back_populates="ingredient")
     exits: list["IngredientExit"] = Relationship(back_populates="ingredient")
