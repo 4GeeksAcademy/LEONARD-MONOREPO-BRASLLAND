@@ -4,7 +4,7 @@ import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/space-grotesk/latin-600.css';
 import { requireSession } from './auth.js';
 import { listIngredients, getIngredient, listOrders, registerOrder } from './inventory-api.js';
-import { track } from './services/telemetry.js';
+import { getLocationDimensions, track } from './services/telemetry.js';
 import { createIcons, Flame, MapPin, Package, ArrowDownToLine, ArrowUpFromLine, History, RefreshCw, Check } from 'lucide';
 
 const icons = { Flame, MapPin, Package, ArrowDownToLine, ArrowUpFromLine, History, RefreshCw, Check };
@@ -73,14 +73,32 @@ if (await requireSession()) {
   const form = element('order-form');
   const ingredientSelect = element('ingredient');
   const quantity = element('quantity');
+  const unitPrice = element('unit-price');
+  const supplierId = element('supplier-id');
+  const wasteReason = element('waste-reason');
   const submit = element('submit-order');
   element('submit-label').textContent = outbound ? 'Record consumption / exit' : 'Register delivery';
+  element('unit-price-field').hidden = false;
+  element('supplier-field').hidden = outbound;
+  unitPrice.disabled = !outbound || !wasteReason.value;
+  unitPrice.required = outbound && Boolean(wasteReason.value);
+  supplierId.disabled = outbound;
+  supplierId.required = false;
+  element('waste-reason-field').hidden = !outbound;
+  wasteReason.disabled = !outbound;
+  wasteReason.required = false;
+  wasteReason.required = false;
+  wasteReason.addEventListener('change', () => {
+    unitPrice.disabled = !outbound || !wasteReason.value;
+    unitPrice.required = outbound && Boolean(wasteReason.value);
+  });
   let available = null;
   let stockUnit = '';
   let stockVersion = 0;
   let loadVersion = 0;
   let saving = false;
   let ingredientSkus = new Map();
+  let ingredientsById = new Map();
 
   function updateQuantity() {
     const exceeds = outbound && available !== null && Number(quantity.value) > available;
@@ -127,7 +145,7 @@ if (await requireSession()) {
     rows.replaceChildren();
     const headings = isProducts
       ? ['Ingredient', 'SKU', 'Category', 'Unit', 'Current stock', 'Stock level', 'Orders']
-      : ['Ingredient', 'SKU', 'Location', 'Quantity', 'Order type', 'Created', 'Created by (user UUID)'];
+      : ['Ingredient', 'SKU', 'Location', 'Quantity', 'Unit price', 'Order type / reason', 'Created', 'Created by (user UUID)'];
     const headingRow = node('tr');
     for (const title of headings) {
       const heading = node('th', title);
@@ -163,15 +181,15 @@ if (await requireSession()) {
         row.append(node('td', record.name), node('td', record.sku), node('td', categories[record.category] ?? record.category),
           node('td', record.unit), node('td', record.current_stock), badgeCell, actions);
       } else {
-        const direction = node('td');
-        direction.append(node('span', record.order_type === 'inbound' ? 'Inbound / delivery' : 'Outbound / consumption',
-          `inventory-badge ${record.order_type === 'inbound' ? 'healthy' : 'exit'}`));
         const timestamp = node('time', new Date(record.created_at).toLocaleString());
         timestamp.dateTime = record.created_at;
         const dateCell = node('td');
         dateCell.append(timestamp);
+        const orderType = node('td');
+        orderType.append(node('span', `${record.order_type === 'inbound' ? 'Inbound / delivery' : 'Outbound / consumption'}${record.waste_reason ? ` / Waste: ${record.waste_reason}` : ''}`,
+          `inventory-badge ${record.order_type === 'inbound' ? 'healthy' : 'exit'}`));
         row.append(node('td', record.ingredient_name), node('td', record.ingredient_sku), node('td', record.location_id),
-          node('td', record.quantity), direction, dateCell, node('td', record.user_uuid, 'user-uuid'));
+          node('td', record.quantity), node('td', record.unit_price ?? '—'), orderType, dateCell, node('td', record.user_uuid, 'user-uuid'));
       }
       rows.append(row);
     }
@@ -199,6 +217,7 @@ if (await requireSession()) {
       if (version !== loadVersion) return;
       if (isForm) {
         ingredientSkus = new Map(records.map(ingredient => [String(ingredient.id), ingredient.sku]));
+        ingredientsById = new Map(records.map(ingredient => [String(ingredient.id), ingredient]));
         const previous = ingredientSelect.value || parameters.get('ingredient_id');
         ingredientSelect.replaceChildren(new Option('Select an ingredient', ''));
         for (const ingredient of records) ingredientSelect.append(new Option(`${ingredient.name} / ${ingredient.unit}`, ingredient.id));
@@ -230,7 +249,7 @@ if (await requireSession()) {
       if (quantity.value && Number(quantity.value) <= 0) {
         track('stock_validation_failed', {
           errorType: 'negative_quantity',
-          productId: ingredientSkus.get(ingredientSelect.value) ?? 'unknown',
+          productId: ingredientSkus.get(ingredientSelect.value) ?? null,
           locationId: locationSelect.value,
           attemptedValue: quantity.value.slice(0, 100),
         });
@@ -249,8 +268,34 @@ if (await requireSession()) {
     try {
       const order = await registerOrder(outbound ? 'outbound' : 'inbound', {
         ingredient_id: Number(ingredientSelect.value), location_id: locationSelect.value, quantity: quantity.value,
+        ...(outbound
+          ? { waste_reason: wasteReason.value || null, unit_price: unitPrice.value || null }
+          : { unit_price: unitPrice.value || null, supplier_id: supplierId.value.trim() }),
       });
-      if (outbound && Number.isInteger(order.quantity)) {
+      const ingredient = ingredientsById.get(String(order.ingredient_id));
+      const dimensions = ingredient && getLocationDimensions(order.location_id, ingredient.category);
+      if (dimensions && !outbound && order.supplier_id && Number.isFinite(order.quantity) && Number.isFinite(order.unit_price)) {
+        track('inbound_order_created', {
+          orderId: String(order.id), supplierId: order.supplier_id, productCount: 1,
+          totalQuantity: order.quantity, totalCost: order.quantity * order.unit_price,
+          ...dimensions,
+        });
+      }
+      if (dimensions && !outbound && Number.isFinite(order.expected_unit_price) && Number.isFinite(order.unit_price)) {
+        track('ingredient_price_variance_detected', {
+          productId: ingredient.sku, expectedPrice: order.expected_unit_price,
+          actualPrice: order.unit_price, variance: order.unit_price - order.expected_unit_price,
+          ...dimensions,
+        });
+      }
+      if (dimensions && outbound && order.waste_reason && Number.isFinite(order.unit_price)) {
+        track('stock_waste_registered', {
+          productId: ingredient.sku, quantity: order.quantity,
+          cost: order.quantity * order.unit_price, reason: order.waste_reason,
+          ...dimensions,
+        });
+      }
+      if (outbound && Number.isFinite(order.quantity)) {
         track('outbound_order_created', {
           orderId: String(order.id),
           requestingLocationId: order.location_id,
@@ -265,13 +310,18 @@ if (await requireSession()) {
         actionResult: 'success',
       });
       form.reset();
+      unitPrice.disabled = !outbound;
+      unitPrice.required = false;
+      wasteReason.disabled = !outbound;
+      supplierId.disabled = outbound;
+      element('supplier-field').hidden = outbound;
       message('confirmation', outbound ? 'Consumption / exit recorded successfully.' : 'Delivery registered successfully.');
       await refreshStock();
     } catch (error) {
       if (outbound && error.status === 400) {
         track('stock_validation_failed', {
           errorType: 'insufficient_stock',
-          productId: ingredientSkus.get(ingredientSelect.value) ?? 'unknown',
+          productId: ingredientSkus.get(ingredientSelect.value) ?? null,
           locationId: locationSelect.value,
           attemptedValue: quantity.value.slice(0, 100),
         });
@@ -295,6 +345,9 @@ if (await requireSession()) {
       ingredientSelect.disabled = false;
       locationSelect.disabled = false;
       quantity.disabled = !ingredientSelect.value || (outbound && available === null);
+      unitPrice.disabled = !outbound || !wasteReason.value;
+      unitPrice.required = outbound && Boolean(wasteReason.value);
+      wasteReason.disabled = !outbound;
       element('refresh').disabled = false;
       updateQuantity();
     }

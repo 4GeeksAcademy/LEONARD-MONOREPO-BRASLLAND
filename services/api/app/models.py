@@ -37,6 +37,8 @@ class IngredientEntry(SQLModel, table=True):
     ingredient_id: int = Field(foreign_key="ingredients.id", index=True, ondelete="RESTRICT")
     location_id: str = Field(max_length=6, index=True)
     quantity: Decimal = Field(sa_column=Column(Numeric(14, 3), nullable=False))
+    unit_price: Decimal | None = Field(default=None, sa_column=Column(Numeric(14, 3), nullable=True))
+    supplier_id: str | None = Field(default=None, max_length=64)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
     user_uuid: str = Field(max_length=36, index=True)
 
@@ -54,6 +56,8 @@ class IngredientExit(SQLModel, table=True):
     ingredient_id: int = Field(foreign_key="ingredients.id", index=True, ondelete="RESTRICT")
     location_id: str = Field(max_length=6, index=True)
     quantity: Decimal = Field(sa_column=Column(Numeric(14, 3), nullable=False))
+    unit_price: Decimal | None = Field(default=None, sa_column=Column(Numeric(14, 3), nullable=True))
+    waste_reason: str | None = Field(default=None, max_length=32)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
     user_uuid: str = Field(max_length=36, index=True)
 

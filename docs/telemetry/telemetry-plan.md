@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-This telemetry plan defines a comprehensive data capture strategy for Brasaland's inventory management system and its backoffice operations. The plan identifies **mandatory metrics** required from day one, plus **21 additional instrumentation opportunities** spanning inventory operations, authentication, performance, errors, and user navigation. Every event is justified by a specific business or operational hypothesis and decision it enables.
+This telemetry plan defines a comprehensive data capture strategy for Brasaland's inventory management system and its backoffice operations. The plan identifies **five mandatory events** required from day one, plus **29 self-identified instrumentation opportunities** spanning inventory operations, authentication, performance, errors, and user navigation. Every event is justified by a specific business or operational hypothesis and decision it enables.
 
 **Key Principles:**
 - **Hypothesis-driven:** Each event answers a concrete question
@@ -22,9 +22,9 @@ This telemetry plan defines a comprehensive data capture strategy for Brasaland'
 
 ## Part 1: Catalogue of Data Opportunities
 
-### 1.1 Mandatory Metrics (From Company Briefing)
+### 1.1 Mandatory Events (Confirmed by Company Briefing)
 
-These metrics are non-negotiable business requirements:
+These five events are mandatory, with literal contract names. The prose metrics table is business context. Numeric location form remains pending confirmation; retain existing COL/FLA location IDs.
 
 | Metric | Hypothesis | Decision Enabled |
 |--------|-----------|------------------|
@@ -38,173 +38,204 @@ These metrics are non-negotiable business requirements:
 
 #### 1.2.1 Inbound Order Flow
 
-**Event: `inbound_order_created`**
+**Event: `inbound_order_created`** — **Mandatory**
+- **Required dimensions:** locationId (existing COL-01–COL-10 / FLA-01–FLA-04 IDs), country (CO or US), currency (COP or USD), and productCategory. Derive country/currency from location prefix; numeric location form is pending confirmation.
 - **Hypothesis:** We need to know every time stock is received to verify procurement efficiency
 - **Decision:** Operations can track order-to-receipt time; procurement can measure supplier performance
 - **Stream/Batch:** Batch (daily aggregates)
 
-**Event: `inbound_order_received`**
-- **Hypothesis:** We need to track when received stock matches or deviates from ordered quantities
-- **Decision:** Procurement can identify discrepancies with suppliers
-- **Stream/Batch:** Batch (daily)
+**Event: `inbound_order_received`** — **Self identified**
 
-**Event: `inbound_validation_failed`**
+**Event: `stock_waste_registered`** — **Mandatory**
+- **Hypothesis:** Quantify stock written off and distinguish its operational cause.
+- **Decision:** Operations can prioritize expiry control, kitchen process improvements, or loss prevention using cost by location and category.
+- **Required properties:** locationId, country, currency, productCategory, productId, quantity, cost, reason. Reason is exactly `expired`, `kitchen error`, or `theft`.
+- **Stream/Batch:** Batch (weekly business pipeline)
+
+**Event: `ingredient_price_variance_detected`** — **Mandatory**
+- **Hypothesis:** Identify inbound ingredient prices that differ from an established expected price.
+- **Decision:** Procurement can investigate supplier price changes by location and product category.
+- **Required properties:** locationId, country, currency, productCategory, productId, expectedPrice, actualPrice, and variance (actualPrice minus expectedPrice).
+- **Stream/Batch:** Batch (weekly business pipeline)
+
+**Event: `inbound_validation_failed`** — **Self identified**
 - **Hypothesis:** We need to track when received stock fails quality or format checks
 - **Decision:** Operations can identify patterns in supplier failures; Lucía can renegotiate terms
 - **Stream/Batch:** Batch (daily)
 
-**Event: `inbound_quantity_mismatch`**
+**Event: `inbound_quantity_mismatch`** — **Self identified**
 - **Hypothesis:** We need to know when received quantities differ from orders (underage/overage)
 - **Decision:** Procurement can dispute invoices or adjust future orders
 - **Stream/Batch:** Batch (daily)
 
 #### 1.2.2 Outbound Order Flow
 
-**Event: `outbound_order_created`**
+**Event: `outbound_order_created`** — **Self identified**
 - **Hypothesis:** We need to track every order placed by locations to measure demand patterns
 - **Decision:** Operations can forecast capacity needs; Mariana can answer "how many orders per day?"
 - **Stream/Batch:** Batch (hourly aggregates)
 
-**Event: `outbound_order_allocated`**
+**Event: `outbound_order_allocated`** — **Self identified**
 - **Hypothesis:** We need to know when stock is reserved to track allocation efficiency
 - **Decision:** Operations can identify if certain products are over-allocated; prevent double-booking
 - **Stream/Batch:** Stream (real-time inventory visibility)
 
-**Event: `outbound_order_fulfilled`**
+**Event: `outbound_order_fulfilled`** — **Self identified**
 - **Hypothesis:** We need to know when orders leave the warehouse to measure fulfillment SLA
 - **Decision:** Operations can track order-to-delivery time; identify delays
 - **Stream/Batch:** Stream (real-time fulfillment tracking)
 
-**Event: `outbound_order_cancelled`**
+**Event: `outbound_order_cancelled`** — **Self identified**
 - **Hypothesis:** We need to know when orders are cancelled and why to identify process failures
 - **Decision:** Operations can root-cause cancellations; prevent repeat issues
 - **Stream/Batch:** Batch (daily)
 
 #### 1.2.3 Stock Validation and Security
 
-**Event: `direct_stock_edit_attempted`** ⭐ MANDATORY
+**Event: `direct_stock_edit_attempted`** — **Self identified**
 - **Hypothesis:** We need to detect and log any attempt to modify stock outside the order system
 - **Decision:** Security team can audit unauthorized attempts; Nicolás can prove the system enforces constraints
 - **Stream/Batch:** Stream (real-time logging)
 - **Sensitive Data:** Yes (includes user attempting action)
 
-**Event: `direct_stock_edit_rejected`** ⭐ MANDATORY
+**Event: `direct_stock_edit_rejected`** — **Mandatory**
+- **Required dimensions:** locationId (existing COL/FLA ID), country, currency, productCategory; derive country and currency from location prefix.
 - **Hypothesis:** We need to know when the system successfully blocks a direct stock edit
 - **Decision:** Operations team verifies the system is functioning; audit trail for compliance
 - **Stream/Batch:** Stream (real-time logging)
+- **Implementation status:** Not emitted yet. No direct-stock-edit workflow exists in the application, so there is no genuine rejected attempt to report.
 
-**Event: `stock_validation_failed`**
+**Event: `stock_validation_failed`** — **Self identified**
 - **Hypothesis:** We need to track validation errors (negative quantities, invalid SKUs, etc.)
 - **Decision:** Operations can identify which products cause the most validation errors; fix root causes
 - **Stream/Batch:** Batch (daily aggregates by error type)
 
-**Event: `stock_threshold_breached`** ⭐ MANDATORY
+**Event: `stock_threshold_triggered`** — **Mandatory**
+- **Required dimensions:** locationId (existing COL/FLA ID), country, currency, productCategory; derive country and currency from location prefix.
 - **Hypothesis:** We need to trigger alerts when stock falls below minimum levels
 - **Decision:** Procurement team is alerted immediately to place emergency orders
 - **Stream/Batch:** Stream (real-time alert generation)
+- **Implementation status:** Not emitted yet. The API provides a 30-day consumption estimate, but no business-approved per-product minimum-stock threshold is configured; do not substitute a hardcoded threshold.
 
-**Event: `stock_threshold_recovered`**
+**Event: `stock_threshold_recovered`** — **Self identified**
 - **Hypothesis:** We need to know when stock recovers above threshold to clear alerts
 - **Decision:** Operations can track how often thresholds are breached and recovered
 - **Stream/Batch:** Stream (closes alert workflow)
 
 #### 1.2.4 Product-Level Insights
 
-**Event: `product_stock_query`**
+**Event: `product_stock_query`** — **Self identified**
 - **Hypothesis:** We need to know which products are queried most often to identify decision-critical items
 - **Decision:** Operations can prioritize monitoring for products causing the most queries
 - **Stream/Batch:** Batch (hourly aggregates)
 
-**Event: `product_low_confidence_stock`**
+**Event: `product_low_confidence_stock`** — **Self identified**
 - **Hypothesis:** We need to know when operators manually override automated stock counts (indicating data quality issues)
 - **Decision:** Procurement and IT can identify products with unreliable counts; audit discrepancies
 - **Stream/Batch:** Batch (daily)
 
 ### 1.3 Authentication & Access Control (Identified Opportunities)
 
-**Event: `user_login_successful`** ⭐ MANDATORY
+#### Auth/user endpoint response bodies (verified against `services/api/auth.py`)
+
+| Endpoint | Response body | Location available? |
+|---|---|---|
+| `POST /users` (201) | `UserRead`: `{id, email, is_active, role, created_at}` | No |
+| `POST /auth/login` | `{access_token, token_type, user: {id, email, is_active, role, created_at}}` | No |
+| `POST /auth/forgot-password`, `/auth/reset-password`, `POST /auth/change-password` | `{message}` | No |
+| `GET /users` | Array of `UserRead` objects | No |
+| `GET /users/{id}` | One `UserRead` object | No |
+| `PATCH /users/{id}` | Updated `UserRead` object | No |
+| `DELETE /users/{id}` | Empty response (`204`) | No |
+| `GET /profiles/me`, `PATCH /profiles/me` | `{id, user_id, name, phone, address}` | No |
+| `GET /auth/me` | User fields plus `profile: {id, user_id, name, phone, address}` | No |
+
+The login event therefore omits `locationId`; do not infer or substitute a location.
+
+**Event: `user_login_successful`** — **Self identified**
+- `/auth/me` does not return a location; omit `locationId` when unavailable.
 - **Hypothesis:** We need to track login success to measure system accessibility and user engagement
 - **Decision:** Operations team can verify all locations are logging in; identify locations with zero activity
 - **Stream/Batch:** Batch (daily aggregates by location)
 - **Sensitive Data:** No (only userId, location, timestamp)
 
-**Event: `user_login_failed`**
+**Event: `user_login_failed`** — **Self identified**
 - **Hypothesis:** We need to know failed login attempts to identify credential issues and security threats
 - **Decision:** Security team can alert on credential compromise patterns; Ashley can reset locked accounts
 - **Stream/Batch:** Stream (threshold-based alert if >3 fails per user per 10 min)
 - **Sensitive Data:** Yes (includes username/email attempts)
 
-**Event: `session_created`**
+**Event: `session_created`** — **Self identified**
 - **Hypothesis:** We need to track session creation to measure concurrent user load
 - **Decision:** Infrastructure team can right-size resources; operations knows peak hours
 - **Stream/Batch:** Batch (hourly)
 
-**Event: `session_expired`**
+**Event: `session_expired`** — **Self identified**
 - **Hypothesis:** We need to track session timeouts to identify if security settings are too aggressive
 - **Decision:** Operations can adjust timeout settings; validate user experience
 - **Stream/Batch:** Batch (daily aggregates)
 
-**Event: `permission_denied`**
+**Event: `permission_denied`** — **Self identified**
 - **Hypothesis:** We need to track access control violations to identify either configuration errors or unauthorized attempts
 - **Decision:** Security team can audit permissions; operations can fix legitimate access issues
 - **Stream/Batch:** Batch (daily aggregates by resource type)
 
-**Event: `credential_changed`**
+**Event: `credential_changed`** — **Self identified**
 - **Hypothesis:** We need to know when credentials are updated to maintain audit trail
 - **Decision:** Compliance team has record of access control changes
 - **Stream/Batch:** Batch (daily)
 
 ### 1.4 Performance & Reliability (Identified Opportunities)
 
-**Event: `api_request_completed`**
+**Event: `api_request_completed`** — **Self identified**
 - **Hypothesis:** We need to measure API response times to identify performance degradation
 - **Decision:** Infrastructure team can trigger scaling; Nicolás can identify bottlenecks
 - **Stream/Batch:** Batch (percentile aggregates: p50, p95, p99 per endpoint, per hour)
 - **High-frequency:** Throttled to 1 per 10 requests (every 10th request)
 
-**Event: `database_query_slow`**
+**Event: `database_query_slow`** — **Self identified**
 - **Hypothesis:** We need to identify slow database queries affecting user experience
 - **Decision:** Database team can add indexes; Nicolás can refactor queries
 - **Stream/Batch:** Stream (threshold: >1 second, real-time logging)
 
-**Event: `background_job_failed`**
+**Event: `background_job_failed`** — **Self identified**
 - **Hypothesis:** We need to know when automated processes (stock reconciliation, alerts) fail
 - **Decision:** Operations can manually intervene; Nicolás can fix broken processes
 - **Stream/Batch:** Stream (real-time alert)
 
-**Event: `service_error_occurred`**
+**Event: `service_error_occurred`** — **Self identified**
 - **Hypothesis:** We need to track uncaught errors to identify bugs and system instability
 - **Decision:** Development team can prioritize fixes; Nicolás can measure system health
 - **Stream/Batch:** Stream (error alerting) + Batch (daily aggregates by error type)
 
-**Event: `resource_exhaustion_warning`**
+**Event: `resource_exhaustion_warning`** — **Self identified**
 - **Hypothesis:** We need to know when system resources (memory, disk, connections) approach limits
 - **Decision:** Infrastructure team can provision capacity before failure
 - **Stream/Batch:** Stream (threshold-based alert)
 
 ### 1.5 User Navigation & Behavior (Identified Opportunities)
 
-**Event: `page_viewed`**
+**Event: `page_viewed`** — **Self identified**
 - **Hypothesis:** We need to know which sections operators visit most to identify feature usage
 - **Decision:** Camila can identify which sections drive behavior; operations can optimize UI for high-traffic areas
 - **Stream/Batch:** Batch (hourly aggregates)
 
-**Event: `feature_clicked`**
+**Event: `feature_clicked`** — **Self identified**
 - **Hypothesis:** We need to track which buttons/features are used to understand operator workflows
 - **Decision:** Operations can optimize UX for frequent tasks; identify abandoned features
 - **Stream/Batch:** Batch (daily aggregates)
 
-**Event: `workflow_abandoned`**
+**Event: `workflow_abandoned`** — **Self identified**
 - **Hypothesis:** We need to know when operators start but don't complete order flows to identify friction
 - **Decision:** Operations can redesign confusing workflows; identify forms that cause abandonment
 - **Stream/Batch:** Batch (daily aggregates by workflow type)
 
-**Event: `search_performed`**
+**Event: `search_performed`** — **Self identified**
 - **Hypothesis:** We need to know what operators are searching for in inventory to identify missing features
 - **Decision:** Operations can add indexes for frequent searches; Nicolás can improve search speed
 - **Stream/Batch:** Batch (daily aggregates by search term)
 
-**Event: `report_generated`**
+**Event: `report_generated`** — **Self identified**
 - **Hypothesis:** We need to know which reports are run most to understand what operations team needs
 - **Decision:** Mariana can invest in reports that drive decisions; operations can automate popular reports
 - **Stream/Batch:** Batch (daily)
@@ -296,7 +327,7 @@ Every event must include this structure:
 | Event | Latency Requirement | Reason |
 |-------|-------------------|--------|
 | `direct_stock_edit_rejected` | <100ms | Security/audit trail must capture immediately |
-| `stock_threshold_breached` | <1s | Procurement team must be alerted to order emergency stock |
+| `stock_threshold_triggered` | <1s | Procurement team must be alerted to order emergency stock |
 | `stock_threshold_recovered` | <1s | Closes alert workflow |
 | `outbound_order_allocated` | <1s | Inventory visibility must be real-time |
 | `outbound_order_fulfilled` | <1s | Fulfillment tracking and delivery forecasting |
@@ -519,3 +550,23 @@ For `api_request_completed`, instead of capturing every request:
 2. Validate event schemas match system architecture (see `event-schemas.json`)
 3. Approve infrastructure design (stream vs. batch processing)
 4. Begin Phase 1 implementation (message queue setup)
+
+
+## Authentication and User Endpoint Response Contracts
+
+Success response bodies from `services/api/auth.py`; response models exclude `hashed_password`. Error responses use FastAPI `detail`.
+
+| Endpoint | Success response |
+|---|---|
+| `POST /users` (201) | UserRead: `id`, `email`, `is_active`, `role`, `created_at` |
+| `POST /auth/login` | `access_token`, `token_type` (`bearer`) |
+| `POST /auth/forgot-password` | `{message: string}`; generic whether email exists |
+| `POST /auth/reset-password` | `{message: string}` |
+| `POST /auth/change-password` | `{message: string}` |
+| `GET /users` | Array of UserRead objects |
+| `GET /users/{user_id}` / `PUT /users/{user_id}` | UserRead object |
+| `DELETE /users/{user_id}` | Empty response (204) |
+| `GET /profiles/me` / `PUT /profiles/me` | Profile: `id`, `user_id`, `name`, `phone`, `address` |
+| `GET /auth/me` | UserRead fields plus nested `profile` (`id`, `user_id`, `name`, `phone`, `address`); no location |
+
+All event catalogue entries are labeled **Mandatory** or **Self identified**, matching `event-schemas.json`.
