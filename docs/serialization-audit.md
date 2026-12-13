@@ -23,7 +23,7 @@ Cross-cutting issues fixed:
 | Method & route | Purpose | Original | Now | Input schema | Output schema (exact fields) / decision |
 | --- | --- | --- | --- | --- | --- |
 | `POST /users` | Register | ⚠️ `UserRead` – echoed `email`, `role`, `is_active` | ✅ | `UserCreate` (email, password, name, phone, address; role may only be `user`) | `RegisteredUserRead`: `id`, `created_at`. No email/password. Client already holds the email it submitted and logs in next. |
-| `POST /auth/login` | Issue JWT | ✅ `Token` (hand-parsed body for JSON+form support, documented via `openapi_extra`) | ✅ | email + password (JSON or form) | `Token`: `access_token`, `token_type`. No user data. |
+| `POST /auth/login` | Issue JWT | ✅ `Token` (hand-parsed body for JSON+form support, documented via `openapi_extra`) | ✅ | `LoginRequest` for JSON; OAuth username/email + password form | `Token`: `access_token`, `token_type`. No user data. |
 | `POST /auth/forgot-password` | Request reset link | ❌ dict | ✅ | `ForgotPasswordRequest` (email) | `MessageRead`: `message` (generic, does not reveal whether account exists). |
 | `POST /auth/reset-password` | Consume reset token | ❌ dict | ✅ | `ResetPasswordRequest` (token, new_password) | `MessageRead`: `message`. |
 | `POST /auth/change-password` | Change own password | ❌ dict | ✅ | `ChangePasswordRequest` | `MessageRead`: `message`. |
@@ -52,12 +52,12 @@ Consumer: backoffice `suppliers.js` renders every field (name, country, categori
 
 ## Incidents (`routers/incidents.py`, `app/main.py`)
 
-Consumer: `incidents.js` renders title, description, category, status, origin, branch, created_at in the list, so list and detail share a projection. The internal `source_incident_id` is stripped by `incident_response` and is not in the schema.
+The collection uses `IncidentListItem`: `id`, `title`, `description`, `category`, `status`, `origin`, `branch`, and `created_at`. It drops `updated_at` because the list does not use it, and excludes the internal `source_incident_id`. `description` remains because `incidents.js` renders it in every list row; dropping it would break the existing consumer or require a detail request per row. Detail reads use the full `Incident` model, including `description` and `updated_at`.
 
 | Method & route | Purpose | Original | Now | Input | Output |
 | --- | --- | --- | --- | --- | --- |
 | `POST /api/incidents` | Create | ✅ (output inherited `IncidentCreate`) | ✅ | `IncidentCreate` | `Incident`: `id`, `title`, `description`, `category`, `status`, `origin`, `branch`, `created_at`, `updated_at`. |
-| `GET /api/incidents` | List (filters) | ✅ (inherited) | ✅ | query | `list[Incident]`. |
+| `GET /api/incidents` | List (filters) | ✅ (inherited) | ✅ | query | `list[IncidentListItem]`, without `updated_at`. |
 | `GET /api/incidents/summary` | Counts dashboard | ❌ dict | ✅ | – | `IncidentSummary`: `total`, `by_status`, `by_category`, `by_origin`, `by_branch` (maps of label→count). |
 | `GET /api/incidents/{id}` | Detail | ✅ | ✅ | – | `Incident`. |
 | `PATCH /api/incidents/{id}/status` | Transition status | ✅ | ✅ | `IncidentStatusUpdate` (status only) | `Incident`. |

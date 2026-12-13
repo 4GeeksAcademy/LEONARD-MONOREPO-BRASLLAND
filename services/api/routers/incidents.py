@@ -10,7 +10,7 @@ from shared.incidents import (
 )
 from services.api.database import get_database
 from services.api.models import (
-    Incident, IncidentCreate, IncidentSummary, IncidentOrigin, IncidentCategory,
+    Incident, IncidentCreate, IncidentListItem, IncidentSummary, IncidentOrigin, IncidentCategory,
     IncidentStatus, IncidentStatusUpdate,
 )
 
@@ -51,7 +51,7 @@ def create_incident(payload: IncidentCreate, database: Database):
     return find_incident(database, incident_id)
 
 
-@router.get("", response_model=list[Incident])
+@router.get("", response_model=list[IncidentListItem])
 def list_incidents(
     database: Database,
     status: IncidentStatus | None = None,

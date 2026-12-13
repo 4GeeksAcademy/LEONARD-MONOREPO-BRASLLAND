@@ -99,6 +99,17 @@ class Incident(BaseModel):
     updated_at: datetime
 
 
+class IncidentListItem(BaseModel):
+    id: int
+    title: str
+    description: str
+    category: IncidentCategory
+    status: IncidentStatus
+    origin: IncidentOrigin
+    branch: IncidentBranch
+    created_at: datetime
+
+
 class IncidentSummary(BaseModel):
     total: int
     by_status: dict[str, int]
