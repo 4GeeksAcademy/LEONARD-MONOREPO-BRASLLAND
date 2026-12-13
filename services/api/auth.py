@@ -1,6 +1,7 @@
 import os
 import hashlib
 import html
+import json
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,7 @@ from uuid import uuid4
 import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.routing import APIRoute
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.hash import bcrypt
@@ -94,6 +96,12 @@ class PasswordFields(BaseModel):
         if len(value.encode("utf-8")) > 72:
             raise ValueError("Password must not exceed 72 UTF-8 bytes.")
         return value
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: EmailStr
+    password: str = Field(min_length=1)
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -321,18 +329,41 @@ def register(payload: UserCreate, database: Database):
     return create_user(database, payload)
 
 
-@public_router.post(
+class LoginFormRoute(APIRoute):
+    def get_route_handler(self):
+        original_handler = super().get_route_handler()
+
+        async def handler(request: Request):
+            content_type = request.headers.get("content-type", "").split(";")[0].lower()
+            if content_type == "application/x-www-form-urlencoded":
+                form = await request.form()
+                body = json.dumps({
+                    "email": form.get("username", form.get("email")),
+                    "password": form.get("password"),
+                }).encode()
+                scope = dict(request.scope)
+                scope["headers"] = [
+                    (key, value) for key, value in scope["headers"]
+                    if key.lower() not in (b"content-type", b"content-length")
+                ] + [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
+
+                async def receive():
+                    return {"type": "http.request", "body": body, "more_body": False}
+
+                request = Request(scope, receive)
+            return await original_handler(request)
+
+        return handler
+
+
+login_router = APIRouter(route_class=LoginFormRoute)
+
+
+@login_router.post(
     "/auth/login", response_model=Token, tags=["Authentication"],
     openapi_extra={"requestBody": {
         "required": True,
         "content": {
-            "application/json": {"schema": {
-                "type": "object", "required": ["email", "password"],
-                "properties": {
-                    "email": {"type": "string", "format": "email"},
-                    "password": {"type": "string", "format": "password"},
-                },
-            }},
             "application/x-www-form-urlencoded": {"schema": {
                 "type": "object", "required": ["username", "password"],
                 "properties": {
@@ -343,21 +374,8 @@ def register(payload: UserCreate, database: Database):
         },
     }},
 )
-async def login(request: Request, database: Database):
-    content_type = request.headers.get("content-type", "").split(";")[0].lower()
-    if content_type == "application/json":
-        try:
-            payload = await request.json()
-        except ValueError as error:
-            raise HTTPException(422, "Invalid JSON.") from error
-        if not isinstance(payload, dict):
-            raise HTTPException(422, "Provide email and password.")
-        email, password = payload.get("email"), payload.get("password")
-    else:
-        form = await request.form()
-        email, password = form.get("username", form.get("email")), form.get("password")
-    if not isinstance(email, str) or not isinstance(password, str):
-        raise HTTPException(422, "Provide email and password.")
+async def login(payload: LoginRequest, request: Request, database: Database):
+    email, password = payload.email, payload.password
     record = database.table("users").get(Query().email == email.lower())
     valid_length = 0 < len(password.encode("utf-8")) <= 72
     if record is None or not valid_length or not bcrypt.verify(password, record["hashed_password"]):
@@ -372,6 +390,9 @@ async def login(request: Request, database: Database):
         request.app.state.jwt_secret, algorithm="HS256",
     )
     return Token(access_token=token)
+
+
+public_router.include_router(login_router)
 
 
 def deliver_password_reset_email(database: TinyDB, user_id: str, email: str, token: str) -> None:
