@@ -35,4 +35,4 @@ These checks do not prove every workflow. The telemetry build configuration also
 
 ## Artifacts
 
-Screenshots and complete Lighthouse JSON are under [audit/before](audit/before/) and [audit/after](audit/after/). The backoffice screenshot shows an authenticated empty incident list before the smoke-test data was created.
+Screenshots and complete Lighthouse JSON are under [audit/before](audit/before/) and [audit/after](audit/after/). Each `*-scores.png` shows the Lighthouse score panel rendered from that run's JSON; each `*-page.png` shows the rendered page. The corporate page renders are identical before and after because the correction changed document metadata, not painted content. The backoffice page screenshot shows an authenticated empty incident list before the smoke-test data was created.
