@@ -107,6 +107,22 @@ The pipeline run log is `reporting.pipeline_runs` with:
 - `status text`
 - `captured_errors text`
 
+## Execution Log Design
+
+The pipeline run log is reporting.pipeline_runs and holds run_id, started_at, ended_at, records_processed, status, and captured_errors. started_at is inserted when the flow begins, before extract. ended_at and terminal status are updated only after extract-transform-load reaches completion or a critical task fails.
+
+- RUNNING is written at run start and remains in progress until a terminal update.
+- COMPLETED is written after load_weekly_location_performance succeeds.
+- FAILED is written after a critical extract, transform, or load failure, including retries.
+- captured_errors contains the task name and failure text for partial or complete failures. Optional snapshot failure is captured but does not invalidate a successful run.
+
+## Prefect Configuration Blocks
+
+- Database block: PostgreSQL URL from SUPABASE_DATABASE_URL or SUPABASE_DB_* variables; credentials stay in deployment environment variables or Prefect secrets.
+- Schedule block: cron 0 7 * * 1, timezone UTC, every Monday at 07:00 UTC.
+- Notification block: optional and non-critical; webhook or credential values stay in Prefect block secrets or deployment environment variables.
+- Manual run: python data/pipelines/pipeline.py.
+
 ## Idempotency
 
 `load_weekly_location_performance` upserts on `(location_id, week_start)`. Re-running the same week updates the existing row instead of creating duplicates. The run log records one execution separately from destination KPI rows.
@@ -142,6 +158,45 @@ All endpoints live in `services/reporting/` and use the pipeline modules for dat
 - `GET /reporting/weekly-location-performance`: optional `week_start`; defaults to the most recent computed week.
 - `GET /reporting/pipeline-runs/latest`: latest run status and metadata.
 - `POST /reporting/pipeline-runs`: triggers a manual pipeline run.
+
+## Function and Flow Mapping
+
+| Interface | Function | Task ownership |
+|---|---|---|
+| `GET /reporting/weekly-location-performance` | `get_weekly_location_performance` | Reads `reporting.weekly_location_performance`; outside the task set |
+| `GET /reporting/pipeline-runs/latest` | `get_latest_pipeline_run` | Reads `reporting.pipeline_runs` |
+| `POST /reporting/pipeline-runs` | `trigger_weekly_business_performance` | Calls the `weekly_business_performance` flow |
+| Flow entry | `weekly_business_performance` | Coordinates extract, transform, load, logging, and optional snapshot tasks |
+| Source extraction | `extract_week` | Critical extract task |
+| KPI transformation | `transform_weekly_location_performance` | Critical transform task |
+| Destination upsert | `load_weekly_location_performance` | Critical load task |
+| Evaluation artifact | `write_pipeline_eval_snapshot` | Optional non-critical task |
+
+## Answers to Key Design Questions
+
+### Idempotency
+The destination upsert key is `(location_id, week_start)`. Reprocessing a week replaces the same location-week values instead of appending duplicates. A run log row is appended once per execution.
+
+### Observability
+Every critical task logs task state and execution context. The run log records start, end, source record count, terminal status and captured errors.
+
+### Recoverability
+Transient database failures retry extract and load. A failed critical task remains `FAILED` in the run log and no later load occurs. A failed optional snapshot is recorded but does not invalidate completed KPI results.
+
+### Cross-Cutting
+Currency separation is enforced: COP and USD remain separate rows. The pipeline reads only `telemetry_events` and never writes to it. Country and currency are carried from event properties. No sales KPI is computed.
+
+## Design Consistency with the Telemetry Plan
+
+| Source event | Real schema properties | Pipeline use |
+|---|---|---|
+| `inbound_order_created` | `totalCost`, `currency`, `country`, `locationId`, `productCategory` | Purchase cost; location, country and currency dimensions |
+| `stock_waste_registered` | `cost`, `quantity`, `reason`, `currency`, `country` | Waste cost; location and currency dimensions |
+| `stock_threshold_triggered` | `currentStock`, `minimumThreshold`, `daysUntilStockout` | Count stockout events |
+| `ingredient_price_variance_detected` | `expectedPrice`, `actualPrice`, `variance` | Count price alert events |
+| `outbound_order_created` | Order context properties | Operational volume context only; no KPI |
+
+Location IDs remain `COL-01` through `COL-10` and `FLA-01` through `FLA-04`. Event `country` and `currency` are used as supplied.
 
 ## Verification
 
