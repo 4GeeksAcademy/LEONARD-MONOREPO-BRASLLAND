@@ -10,12 +10,15 @@ Intended schedule:
 
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+import hashlib
+import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Iterable
+from typing import Any
 
 from prefect import flow, task
+from prefect.tasks import task_input_hash
 from sqlmodel import create_engine, text
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,9 +53,7 @@ def open_database_engine():
                 'Set SUPABASE_DATABASE_URL or SUPABASE_DB_HOST, SUPABASE_DB_PORT, '
                 'SUPABASE_DB_DATABASE, SUPABASE_DB_USER, and SUPABASE_DB_PASSWORD.'
             )
-        database_url = (
-            f'postgresql+psycopg://{username}:{password}@{host}:{port}/{database}'
-        )
+        database_url = f'postgresql+psycopg://{username}:{password}@{host}:{port}/{database}'
     elif database_url.startswith('postgresql://'):
         database_url = database_url.replace('postgresql://', 'postgresql+psycopg://', 1)
     elif database_url.startswith('postgres://'):
@@ -60,7 +61,9 @@ def open_database_engine():
     return create_engine(database_url, pool_pre_ping=True)
 
 
-@task(name='extract_week')
+# Extract retries absorb transient DNS, connection and timeout failures.
+# Three attempts with a 10-second delay give the database connection or DNS enough time to recover.
+@task(name='extract_week', retries=3, retry_delay_seconds=10)
 def extract_week(target_week_start: date) -> list[dict[str, Any]]:
     """Read telemetry_events read-only for one ISO week and five BRIEFING events."""
     week_start, week_end = target_week_bounds(target_week_start)
@@ -83,7 +86,24 @@ def extract_week(target_week_start: date) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-@task(name='transform_weekly_location_performance')
+def _transform_cache_key(context, parameters):
+    # Cache key: target ISO week + source row count/checksum + pipeline schema version.
+    # A 24-hour window is appropriate for a weekly run because source semantics stay stable for the week.
+    rows = parameters.get('rows', [])
+    checksum = hashlib.sha256(json.dumps(rows, sort_keys=True, default=str).encode()).hexdigest()
+    return task_input_hash(context, {
+        'target_week_start': str(parameters.get('target_week_start')),
+        'source_count': len(rows),
+        'source_checksum': checksum,
+        'pipeline_schema_version': 'weekly-location-v1',
+    })
+
+
+@task(
+    name='transform_weekly_location_performance',
+    cache_key_fn=_transform_cache_key,
+    cache_expiration=timedelta(hours=24),
+)
 def transform_weekly_location_performance(
     rows: list[dict[str, Any]],
     target_week_start: date,
@@ -91,7 +111,9 @@ def transform_weekly_location_performance(
     return transform_rows(rows, target_week_start)
 
 
-@task(name='load_weekly_location_performance')
+# Load retries absorb transient transaction conflicts, connection drops and pool saturation.
+# Three attempts with a 15-second delay leaves time for the pool or transaction to recover.
+@task(name='load_weekly_location_performance', retries=3, retry_delay_seconds=15)
 def load_weekly_location_performance(rows: list[dict[str, Any]]) -> int:
     """Upsert one row per location_id and week_start conflict key."""
     if not rows:
@@ -99,27 +121,13 @@ def load_weekly_location_performance(rows: list[dict[str, Any]]) -> int:
     engine = open_database_engine()
     statement = text("""
         insert into reporting.weekly_location_performance (
-            location_id,
-            country,
-            week_start,
-            total_purchase_cost,
-            total_waste_cost,
-            waste_ratio,
-            stockout_events_count,
-            price_alert_events_count,
-            currency,
-            computed_at
+            location_id, country, week_start, total_purchase_cost,
+            total_waste_cost, waste_ratio, stockout_events_count,
+            price_alert_events_count, currency, computed_at
         ) values (
-            :location_id,
-            :country,
-            :week_start,
-            :total_purchase_cost,
-            :total_waste_cost,
-            :waste_ratio,
-            :stockout_events_count,
-            :price_alert_events_count,
-            :currency,
-            now()
+            :location_id, :country, :week_start, :total_purchase_cost,
+            :total_waste_cost, :waste_ratio, :stockout_events_count,
+            :price_alert_events_count, :currency, now()
         )
         on conflict (location_id, week_start) do update set
             country = excluded.country,
@@ -149,6 +157,57 @@ def load_weekly_location_performance(rows: list[dict[str, Any]]) -> int:
     return written
 
 
+@task(name='write_pipeline_eval_snapshot')
+def write_pipeline_eval_snapshot(
+    target_week_start: date,
+    rows: list[dict[str, Any]],
+) -> str:
+    """Write a small validation artifact for the processed week."""
+    if os.environ.get('FORCE_EVAL_SNAPSHOT_FAILURE') == '1':
+        raise RuntimeError('Deliberate optional eval snapshot failure')
+
+    totals = {}
+    for row in rows:
+        currency = row['currency']
+        totals.setdefault(currency, {
+            'total_purchase_cost': Decimal('0'),
+            'total_waste_cost': Decimal('0'),
+        })
+        totals[currency]['total_purchase_cost'] += row['total_purchase_cost']
+        totals[currency]['total_waste_cost'] += row['total_waste_cost']
+
+    artifact = {
+        'week_start': target_week_start.isoformat(),
+        'row_count': len(rows),
+        'per_currency_totals': {
+            currency: {
+                'total_purchase_cost': str(values['total_purchase_cost']),
+                'total_waste_cost': str(values['total_waste_cost']),
+            }
+            for currency, values in sorted(totals.items())
+        },
+    }
+    output_dir = ROOT / 'data' / 'eval'
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / f'weekly-location-{target_week_start.isoformat()}.json'
+    path.write_text(json.dumps(artifact, indent=2) + '\n')
+    return str(path)
+
+
+def _state_failed(state):
+    try:
+        return state.is_failed()
+    except AttributeError:
+        return False
+
+
+def _state_result(state):
+    try:
+        return state.result(raise_on_failure=False)
+    except AttributeError:
+        return state.result()
+
+
 @flow(name='weekly_business_performance')
 def weekly_business_performance(target_week_start: date | None = None) -> dict[str, Any]:
     if target_week_start is None:
@@ -157,13 +216,54 @@ def weekly_business_performance(target_week_start: date | None = None) -> dict[s
     else:
         target_week_start = iso_week_start(target_week_start)
 
-    extracted = extract_week(target_week_start)
-    transformed = transform_weekly_location_performance(extracted, target_week_start)
-    written = load_weekly_location_performance(transformed)
+    extracted_state = extract_week.submit(target_week_start, return_state=True)
+    if _state_failed(extracted_state):
+        return {
+            'week_start': target_week_start.isoformat(),
+            'status': 'FAILED',
+            'captured_errors': str(_state_result(extracted_state)),
+            'extracted_records': 0,
+            'rows_written': 0,
+            'optional_snapshot': 'not_run',
+        }
+
+    extracted_rows = _state_result(extracted_state)
+    transformed_state = transform_weekly_location_performance.submit(
+        extracted_rows,
+        target_week_start,
+        return_state=True,
+    )
+    if _state_failed(transformed_state):
+        return {
+            'week_start': target_week_start.isoformat(),
+            'status': 'FAILED',
+            'captured_errors': str(_state_result(transformed_state)),
+            'extracted_records': len(extracted_rows),
+            'rows_written': 0,
+            'optional_snapshot': 'not_run',
+        }
+
+    transformed_rows = _state_result(transformed_state)
+    written = load_weekly_location_performance(transformed_rows)
+
+    optional_state = write_pipeline_eval_snapshot.submit(
+        target_week_start,
+        transformed_rows,
+        return_state=True,
+    )
+    optional_snapshot = 'completed'
+    optional_error = None
+    if _state_failed(optional_state):
+        optional_snapshot = 'failed_non_critical'
+        optional_error = str(_state_result(optional_state))
+
     return {
         'week_start': target_week_start.isoformat(),
-        'extracted_records': len(extracted),
+        'status': 'COMPLETED',
+        'captured_errors': optional_error,
+        'extracted_records': len(extracted_rows),
         'rows_written': written,
+        'optional_snapshot': optional_snapshot,
     }
 
 
