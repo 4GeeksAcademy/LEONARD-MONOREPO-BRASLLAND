@@ -1,10 +1,14 @@
 {
   "week_start": "2026-07-13",
-  "row_count": 1,
+  "row_count": 5,
   "per_currency_totals": {
     "COP": {
-      "total_purchase_cost": "1000",
-      "total_waste_cost": "100"
+      "total_purchase_cost": "16290000",
+      "total_waste_cost": "1310000"
+    },
+    "USD": {
+      "total_purchase_cost": "985000",
+      "total_waste_cost": "45000"
     }
   }
 }

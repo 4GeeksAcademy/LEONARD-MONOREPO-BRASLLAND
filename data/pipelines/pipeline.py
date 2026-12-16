@@ -40,6 +40,28 @@ SOURCE_EVENT_TYPES = (
 )
 
 
+def start_pipeline_run() -> str:
+    import uuid
+    engine = open_database_engine()
+    run_id = str(uuid.uuid4())
+    sql = "INSERT INTO reporting.pipeline_runs (run_id, started_at, ended_at, records_processed, status, captured_errors) VALUES (:run_id, now(), NULL, 0, 'RUNNING', NULL)"
+    with engine.begin() as connection:
+        connection.execute(text(sql), {'run_id': run_id})
+    return run_id
+
+
+def finish_pipeline_run(run_id: str, records_processed: int, status: str, captured_errors: str | None) -> None:
+    engine = open_database_engine()
+    sql = "UPDATE reporting.pipeline_runs SET ended_at = now(), records_processed = :records_processed, status = :status, captured_errors = :captured_errors WHERE run_id = :run_id"
+    with engine.begin() as connection:
+        connection.execute(text(sql), {
+            'run_id': run_id,
+            'records_processed': records_processed,
+            'status': status,
+            'captured_errors': captured_errors,
+        })
+
+
 def open_database_engine():
     database_url = os.environ.get('SUPABASE_DATABASE_URL')
     if not database_url:
@@ -71,7 +93,7 @@ def extract_week(target_week_start: date) -> list[dict[str, Any]]:
     with engine.connect() as connection:
         rows = connection.execute(text("""
             select event_type, properties
-            from telemetry_events
+            from reporting.telemetry_events
             where event_type in (
                 'inbound_order_created',
                 'stock_waste_registered',
@@ -216,35 +238,97 @@ def weekly_business_performance(target_week_start: date | None = None) -> dict[s
     else:
         target_week_start = iso_week_start(target_week_start)
 
-    extracted_state = extract_week.submit(target_week_start, return_state=True)
-    if _state_failed(extracted_state):
+    run_id = start_pipeline_run()
+    try:
+        extracted_state = extract_week.submit(target_week_start, return_state=True)
+    except Exception as error:
+        captured_errors = f'extract_week: {error}'
+        finish_pipeline_run(run_id, 0, 'FAILED', captured_errors)
         return {
+            'run_id': run_id,
             'week_start': target_week_start.isoformat(),
             'status': 'FAILED',
-            'captured_errors': str(_state_result(extracted_state)),
+            'captured_errors': captured_errors,
+            'extracted_records': 0,
+            'rows_written': 0,
+            'optional_snapshot': 'not_run',
+        }
+    if _state_failed(extracted_state):
+        captured_errors = f'extract_week: {_state_result(extracted_state)}'
+        finish_pipeline_run(run_id, 0, 'FAILED', captured_errors)
+        return {
+            'run_id': run_id,
+            'week_start': target_week_start.isoformat(),
+            'status': 'FAILED',
+            'captured_errors': captured_errors,
             'extracted_records': 0,
             'rows_written': 0,
             'optional_snapshot': 'not_run',
         }
 
     extracted_rows = _state_result(extracted_state)
-    transformed_state = transform_weekly_location_performance.submit(
-        extracted_rows,
-        target_week_start,
-        return_state=True,
-    )
-    if _state_failed(transformed_state):
+    try:
+        transformed_state = transform_weekly_location_performance.submit(
+            extracted_rows,
+            target_week_start,
+            return_state=True,
+        )
+    except Exception as error:
+        captured_errors = f'transform_weekly_location_performance: {error}'
+        finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
         return {
+            'run_id': run_id,
             'week_start': target_week_start.isoformat(),
             'status': 'FAILED',
-            'captured_errors': str(_state_result(transformed_state)),
+            'captured_errors': captured_errors,
+            'extracted_records': len(extracted_rows),
+            'rows_written': 0,
+            'optional_snapshot': 'not_run',
+        }
+    if _state_failed(transformed_state):
+        captured_errors = f'transform_weekly_location_performance: {_state_result(transformed_state)}'
+        finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
+        return {
+            'run_id': run_id,
+            'week_start': target_week_start.isoformat(),
+            'status': 'FAILED',
+            'captured_errors': captured_errors,
             'extracted_records': len(extracted_rows),
             'rows_written': 0,
             'optional_snapshot': 'not_run',
         }
 
     transformed_rows = _state_result(transformed_state)
-    written = load_weekly_location_performance(transformed_rows)
+    try:
+        load_state = load_weekly_location_performance.submit(
+            transformed_rows,
+            return_state=True,
+        )
+    except Exception as error:
+        captured_errors = f'load_weekly_location_performance: {error}'
+        finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
+        return {
+            'run_id': run_id,
+            'week_start': target_week_start.isoformat(),
+            'status': 'FAILED',
+            'captured_errors': captured_errors,
+            'extracted_records': len(extracted_rows),
+            'rows_written': 0,
+            'optional_snapshot': 'not_run',
+        }
+    if _state_failed(load_state):
+        captured_errors = f'load_weekly_location_performance: {_state_result(load_state)}'
+        finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
+        return {
+            'run_id': run_id,
+            'week_start': target_week_start.isoformat(),
+            'status': 'FAILED',
+            'captured_errors': captured_errors,
+            'extracted_records': len(extracted_rows),
+            'rows_written': 0,
+            'optional_snapshot': 'not_run',
+        }
+    written = _state_result(load_state)
 
     optional_state = write_pipeline_eval_snapshot.submit(
         target_week_start,
@@ -257,7 +341,9 @@ def weekly_business_performance(target_week_start: date | None = None) -> dict[s
         optional_snapshot = 'failed_non_critical'
         optional_error = str(_state_result(optional_state))
 
+    finish_pipeline_run(run_id, len(extracted_rows), 'COMPLETED', optional_error)
     return {
+        'run_id': run_id,
         'week_start': target_week_start.isoformat(),
         'status': 'COMPLETED',
         'captured_errors': optional_error,
