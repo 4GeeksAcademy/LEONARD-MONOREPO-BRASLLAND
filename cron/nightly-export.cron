@@ -1,0 +1,1 @@
+0 2 * * * cd /workspace && uv run python scripts/nightly_export.py >> /proc/1/fd/1 2>&1

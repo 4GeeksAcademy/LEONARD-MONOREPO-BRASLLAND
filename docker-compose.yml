@@ -46,6 +46,28 @@ services:
     networks:
       - company
 
+  scheduler:
+    image: python:3.12-slim
+    env_file:
+      - .env
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    command:
+      - /bin/sh
+      - -lc
+      - |
+        apt-get update >/dev/null
+        apt-get install -y --no-install-recommends cron >/dev/null
+        pip install --no-cache-dir uv >/dev/null
+        cp /workspace/cron/nightly-export.cron /etc/cron.d/nightly-export
+        chmod 0644 /etc/cron.d/nightly-export
+        cron -f
+    depends_on:
+      - backend
+    networks:
+      - company
+
 networks:
   company:
     name: company-monorepo
