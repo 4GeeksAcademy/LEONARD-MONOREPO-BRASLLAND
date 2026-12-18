@@ -268,33 +268,34 @@ def weekly_business_performance(target_week_start: date | None = None) -> dict[s
 
     run_id = start_pipeline_run()
     try:
-        extracted_state = extract_weekly_telemetry(target_week_start, return_type='state')
-        if extracted_state.is_failed():
-            captured_errors = f'extract_weekly_telemetry: {extracted_state.result(raise_on_failure=False)}'
+        try:
+            extracted_rows = extract_weekly_telemetry(target_week_start)
+        except Exception as error:
+            captured_errors = f'extract_weekly_telemetry: {error}'
             finish_pipeline_run(run_id, 0, 'FAILED', captured_errors)
             return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'FAILED', 'captured_errors': captured_errors, 'extracted_records': 0, 'rows_written': 0, 'optional_snapshot': 'not_run'}
-        extracted_rows = extracted_state.result(raise_on_failure=False)
 
-        transformed_state = compute_weekly_location_performance(extracted_rows, target_week_start, return_type='state')
-        if transformed_state.is_failed():
-            captured_errors = f'compute_weekly_location_performance: {transformed_state.result(raise_on_failure=False)}'
+        try:
+            transformed_rows = compute_weekly_location_performance(extracted_rows, target_week_start)
+        except Exception as error:
+            captured_errors = f'compute_weekly_location_performance: {error}'
             finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
             return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'FAILED', 'captured_errors': captured_errors, 'extracted_records': len(extracted_rows), 'rows_written': 0, 'optional_snapshot': 'not_run'}
-        transformed_rows = transformed_state.result(raise_on_failure=False)
 
-        loaded_state = load_weekly_location_performance_subflow(transformed_rows, return_type='state')
-        if loaded_state.is_failed():
-            captured_errors = f'load_weekly_location_performance: {loaded_state.result(raise_on_failure=False)}'
+        try:
+            written = load_weekly_location_performance_subflow(transformed_rows)
+        except Exception as error:
+            captured_errors = f'load_weekly_location_performance: {error}'
             finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
             return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'FAILED', 'captured_errors': captured_errors, 'extracted_records': len(extracted_rows), 'rows_written': 0, 'optional_snapshot': 'not_run'}
-        written = loaded_state.result(raise_on_failure=False)
 
-        optional_state = write_pipeline_eval_snapshot_subflow(target_week_start, transformed_rows, return_type='state')
         optional_snapshot = 'completed'
         optional_error = None
-        if optional_state.is_failed():
+        try:
+            write_pipeline_eval_snapshot_subflow(target_week_start, transformed_rows)
+        except Exception as error:
             optional_snapshot = 'failed_non_critical'
-            optional_error = str(optional_state.result(raise_on_failure=False))
+            optional_error = str(error)
 
         finish_pipeline_run(run_id, len(extracted_rows), 'COMPLETED', optional_error)
         return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'COMPLETED', 'captured_errors': optional_error, 'extracted_records': len(extracted_rows), 'rows_written': written, 'optional_snapshot': optional_snapshot}
