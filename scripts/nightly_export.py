@@ -18,6 +18,7 @@ from services.job_runner import (  # noqa: E402
     create_run,
     has_completed_for_date,
     claim_processing,
+    claim_processing,
     has_processing_lock,
     update_run_status,
 )
@@ -115,7 +116,12 @@ def main() -> int:
             return 0
 
         run_id = create_run(JOB_NAME, target_date)
-        update_run_status(run_id, 'processing')
+        claimed_run_id = claim_processing(JOB_NAME, target_date)
+        if claimed_run_id is None:
+            extra['status'] = 'cancelled'
+            logger.info('Another nightly_export instance is already processing', extra=extra)
+            return 0
+        run_id = claimed_run_id
         extra['status'] = 'processing'
         logger.info('Nightly export started', extra=extra)
 
