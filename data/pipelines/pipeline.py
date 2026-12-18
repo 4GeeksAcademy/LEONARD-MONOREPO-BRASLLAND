@@ -92,8 +92,8 @@ def extract_week(target_week_start: date) -> list[dict[str, Any]]:
     engine = open_database_engine()
     with engine.connect() as connection:
         rows = connection.execute(text("""
-            select event_type, properties
-            from reporting.telemetry_events
+            select event_type, tags
+            from public.telemetry_events
             where event_type in (
                 'inbound_order_created',
                 'stock_waste_registered',
@@ -105,7 +105,20 @@ def extract_week(target_week_start: date) -> list[dict[str, Any]]:
               and timestamp < :week_end
             order by timestamp
         """), {'week_start': week_start, 'week_end': week_end}).mappings().all()
-    return [dict(row) for row in rows]
+    extracted = []
+    for row in rows:
+        item = dict(row)
+        tags = item.pop('tags', {})
+        if not isinstance(tags, dict):
+            tags = {}
+        item['properties'] = tags
+        extracted.append(item)
+    return extracted
+
+
+@flow(name='extract_weekly_telemetry')
+def extract_weekly_telemetry(target_week_start: date) -> list[dict[str, Any]]:
+    return extract_week(target_week_start)
 
 
 def _transform_cache_key(context, parameters):
@@ -131,6 +144,11 @@ def transform_weekly_location_performance(
     target_week_start: date,
 ) -> list[dict[str, Any]]:
     return transform_rows(rows, target_week_start)
+
+
+@flow(name='compute_weekly_location_performance')
+def compute_weekly_location_performance(rows: list[dict[str, Any]], target_week_start: date) -> list[dict[str, Any]]:
+    return transform_weekly_location_performance.submit(rows, target_week_start, return_state=True).result(raise_on_failure=True)
 
 
 # Load retries absorb transient transaction conflicts, connection drops and pool saturation.
@@ -179,6 +197,11 @@ def load_weekly_location_performance(rows: list[dict[str, Any]]) -> int:
     return written
 
 
+@flow(name='load_weekly_location_performance')
+def load_weekly_location_performance_subflow(rows: list[dict[str, Any]]) -> int:
+    return load_weekly_location_performance.submit(rows, return_state=True).result(raise_on_failure=True)
+
+
 @task(name='write_pipeline_eval_snapshot')
 def write_pipeline_eval_snapshot(
     target_week_start: date,
@@ -216,6 +239,11 @@ def write_pipeline_eval_snapshot(
     return str(path)
 
 
+@flow(name='write_pipeline_eval_snapshot')
+def write_pipeline_eval_snapshot_subflow(target_week_start: date, rows: list[dict[str, Any]]) -> str:
+    return write_pipeline_eval_snapshot.submit(target_week_start, rows, return_state=True).result(raise_on_failure=True)
+
+
 def _state_failed(state):
     try:
         return state.is_failed()
@@ -240,117 +268,40 @@ def weekly_business_performance(target_week_start: date | None = None) -> dict[s
 
     run_id = start_pipeline_run()
     try:
-        extracted_state = extract_week.submit(target_week_start, return_state=True)
+        extracted_state = extract_weekly_telemetry(target_week_start, return_type='state')
+        if extracted_state.is_failed():
+            captured_errors = f'extract_weekly_telemetry: {extracted_state.result(raise_on_failure=False)}'
+            finish_pipeline_run(run_id, 0, 'FAILED', captured_errors)
+            return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'FAILED', 'captured_errors': captured_errors, 'extracted_records': 0, 'rows_written': 0, 'optional_snapshot': 'not_run'}
+        extracted_rows = extracted_state.result(raise_on_failure=False)
+
+        transformed_state = compute_weekly_location_performance(extracted_rows, target_week_start, return_type='state')
+        if transformed_state.is_failed():
+            captured_errors = f'compute_weekly_location_performance: {transformed_state.result(raise_on_failure=False)}'
+            finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
+            return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'FAILED', 'captured_errors': captured_errors, 'extracted_records': len(extracted_rows), 'rows_written': 0, 'optional_snapshot': 'not_run'}
+        transformed_rows = transformed_state.result(raise_on_failure=False)
+
+        loaded_state = load_weekly_location_performance_subflow(transformed_rows, return_type='state')
+        if loaded_state.is_failed():
+            captured_errors = f'load_weekly_location_performance: {loaded_state.result(raise_on_failure=False)}'
+            finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
+            return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'FAILED', 'captured_errors': captured_errors, 'extracted_records': len(extracted_rows), 'rows_written': 0, 'optional_snapshot': 'not_run'}
+        written = loaded_state.result(raise_on_failure=False)
+
+        optional_state = write_pipeline_eval_snapshot_subflow(target_week_start, transformed_rows, return_type='state')
+        optional_snapshot = 'completed'
+        optional_error = None
+        if optional_state.is_failed():
+            optional_snapshot = 'failed_non_critical'
+            optional_error = str(optional_state.result(raise_on_failure=False))
+
+        finish_pipeline_run(run_id, len(extracted_rows), 'COMPLETED', optional_error)
+        return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'COMPLETED', 'captured_errors': optional_error, 'extracted_records': len(extracted_rows), 'rows_written': written, 'optional_snapshot': optional_snapshot}
     except Exception as error:
-        captured_errors = f'extract_week: {error}'
+        captured_errors = str(error)
         finish_pipeline_run(run_id, 0, 'FAILED', captured_errors)
-        return {
-            'run_id': run_id,
-            'week_start': target_week_start.isoformat(),
-            'status': 'FAILED',
-            'captured_errors': captured_errors,
-            'extracted_records': 0,
-            'rows_written': 0,
-            'optional_snapshot': 'not_run',
-        }
-    if _state_failed(extracted_state):
-        captured_errors = f'extract_week: {_state_result(extracted_state)}'
-        finish_pipeline_run(run_id, 0, 'FAILED', captured_errors)
-        return {
-            'run_id': run_id,
-            'week_start': target_week_start.isoformat(),
-            'status': 'FAILED',
-            'captured_errors': captured_errors,
-            'extracted_records': 0,
-            'rows_written': 0,
-            'optional_snapshot': 'not_run',
-        }
-
-    extracted_rows = _state_result(extracted_state)
-    try:
-        transformed_state = transform_weekly_location_performance.submit(
-            extracted_rows,
-            target_week_start,
-            return_state=True,
-        )
-    except Exception as error:
-        captured_errors = f'transform_weekly_location_performance: {error}'
-        finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
-        return {
-            'run_id': run_id,
-            'week_start': target_week_start.isoformat(),
-            'status': 'FAILED',
-            'captured_errors': captured_errors,
-            'extracted_records': len(extracted_rows),
-            'rows_written': 0,
-            'optional_snapshot': 'not_run',
-        }
-    if _state_failed(transformed_state):
-        captured_errors = f'transform_weekly_location_performance: {_state_result(transformed_state)}'
-        finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
-        return {
-            'run_id': run_id,
-            'week_start': target_week_start.isoformat(),
-            'status': 'FAILED',
-            'captured_errors': captured_errors,
-            'extracted_records': len(extracted_rows),
-            'rows_written': 0,
-            'optional_snapshot': 'not_run',
-        }
-
-    transformed_rows = _state_result(transformed_state)
-    try:
-        load_state = load_weekly_location_performance.submit(
-            transformed_rows,
-            return_state=True,
-        )
-    except Exception as error:
-        captured_errors = f'load_weekly_location_performance: {error}'
-        finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
-        return {
-            'run_id': run_id,
-            'week_start': target_week_start.isoformat(),
-            'status': 'FAILED',
-            'captured_errors': captured_errors,
-            'extracted_records': len(extracted_rows),
-            'rows_written': 0,
-            'optional_snapshot': 'not_run',
-        }
-    if _state_failed(load_state):
-        captured_errors = f'load_weekly_location_performance: {_state_result(load_state)}'
-        finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
-        return {
-            'run_id': run_id,
-            'week_start': target_week_start.isoformat(),
-            'status': 'FAILED',
-            'captured_errors': captured_errors,
-            'extracted_records': len(extracted_rows),
-            'rows_written': 0,
-            'optional_snapshot': 'not_run',
-        }
-    written = _state_result(load_state)
-
-    optional_state = write_pipeline_eval_snapshot.submit(
-        target_week_start,
-        transformed_rows,
-        return_state=True,
-    )
-    optional_snapshot = 'completed'
-    optional_error = None
-    if _state_failed(optional_state):
-        optional_snapshot = 'failed_non_critical'
-        optional_error = str(_state_result(optional_state))
-
-    finish_pipeline_run(run_id, len(extracted_rows), 'COMPLETED', optional_error)
-    return {
-        'run_id': run_id,
-        'week_start': target_week_start.isoformat(),
-        'status': 'COMPLETED',
-        'captured_errors': optional_error,
-        'extracted_records': len(extracted_rows),
-        'rows_written': written,
-        'optional_snapshot': optional_snapshot,
-    }
+        return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'FAILED', 'captured_errors': captured_errors, 'extracted_records': 0, 'rows_written': 0, 'optional_snapshot': 'not_run'}
 
 
 if __name__ == '__main__':

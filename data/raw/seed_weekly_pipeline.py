@@ -46,7 +46,7 @@ def seed():
     engine = open_engine()
     with engine.begin() as connection:
         connection.execute(text("""
-            delete from reporting.telemetry_events
+            delete from public.telemetry_events
             where timestamp >= :start and timestamp < :end
         """), {'start': start, 'end': end})
 
@@ -68,12 +68,12 @@ def seed():
                 properties.update({'productId': f'ingredient-{location_id}', 'expectedPrice': 100, 'actualPrice': 125, 'variance': 25})
 
             connection.execute(text("""
-                insert into reporting.telemetry_events (timestamp, event_type, properties)
-                values (:timestamp, :event_type, cast(:properties as jsonb))
+                insert into public.telemetry_events (timestamp, event_type, tags)
+                values (:timestamp, :event_type, cast(:tags as jsonb))
             """), {
                 'timestamp': timestamp,
                 'event_type': event_type,
-                'properties': __import__('json').dumps(properties),
+                'tags': __import__('json').dumps(properties),
             })
 
 

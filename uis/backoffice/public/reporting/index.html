@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weekly Business Performance | Brasaland Digital</title>
+    <link rel="stylesheet" href="../styles.css" />
+    <link rel="stylesheet" href="../directory.css" />
+  </head>
+  <body>
+    <main class="workspace reporting-page">
+      <h1>Weekly Location Cost &amp; Waste Report</h1>
+      <p id="reporting-period">Loading reporting period...</p>
+      <p id="reporting-status" role="status" aria-live="polite"></p>
+      <p id="reporting-error" role="alert" hidden></p>
+      <section id="reporting-content" hidden>
+        <section>
+          <h2>Colombia - COP</h2>
+          <div id="cop-location-table"></div>
+          <div id="cop-kpi-summary"></div>
+        </section>
+        <section>
+          <h2>Florida - USD</h2>
+          <div id="usd-location-table"></div>
+          <div id="usd-kpi-summary"></div>
+        </section>
+      </section>
+    </main>
+    <script type="module" src="/backoffice/reporting.js"></script>
+  </body>
+</html>
