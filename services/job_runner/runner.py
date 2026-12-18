@@ -105,6 +105,37 @@ def update_run_status(
             """), {'run_id': run_id, 'error_message': error_message})
 
 
+def claim_processing(job_name: str, target_date: date) -> str | None:
+    """Atomically claim the pair as processing; processing is the distributed lock."""
+    if not target_date:
+        raise ValueError('target_date is required')
+    engine = open_database_engine()
+    with engine.begin() as connection:
+        row = connection.execute(text("""
+            update reporting.job_runs
+               set status = 'processing',
+                   started_at = coalesce(started_at, now()),
+                   finished_at = null,
+                   error_message = null
+             where id = (
+               select id
+               from reporting.job_runs
+               where job_name = :job_name
+                 and target_date = :target_date
+                 and status = 'pending'
+               limit 1
+             )
+             and not exists (
+               select 1
+               from reporting.job_runs
+               where job_name = :job_name
+                 and status = 'processing'
+             )
+            returning id
+        """), {'job_name': job_name, 'target_date': target_date}).first()
+    return str(row[0]) if row is not None else None
+
+
 def get_run_state(job_name: str, target_date: date) -> dict | None:
     engine = open_database_engine()
     with engine.connect() as connection:
