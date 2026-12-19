@@ -6,6 +6,7 @@ import os
 from time import monotonic
 
 from celery import Celery
+from sqlalchemy import create_engine, text
 
 
 redis_url = os.environ.get('REDIS_URL')
@@ -29,6 +30,33 @@ app.conf.update(
 )
 
 logger = logging.getLogger(__name__)
+
+
+def persist_dead_letter(task_id: str, attempt_number: int, error_message: str) -> None:
+    """Persist an exhausted task separately from orchestration and ETL runs."""
+    database_url = os.environ.get('SUPABASE_DATABASE_URL')
+    if not database_url:
+        raise RuntimeError('SUPABASE_DATABASE_URL must be configured for the dead-letter queue')
+    if database_url.startswith('postgresql://'):
+        database_url = database_url.replace('postgresql://', 'postgresql+psycopg://', 1)
+    elif database_url.startswith('postgres://'):
+        database_url = database_url.replace('postgres://', 'postgresql+psycopg://', 1)
+
+    engine = create_engine(database_url, pool_pre_ping=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("""
+                insert into reporting.async_dead_letters
+                  (task_id, attempt_number, error_message, failed_at)
+                values
+                  (:task_id, :attempt_number, :error_message, now())
+            """), {
+                'task_id': task_id,
+                'attempt_number': attempt_number,
+                'error_message': error_message,
+            })
+    finally:
+        engine.dispose()
 
 
 @app.task(
@@ -61,6 +89,11 @@ def run_weekly_business_performance(self, target_week_start: str) -> dict:
         return result
     except Exception as error:
         if self.request.retries >= self.max_retries:
+            persist_dead_letter(
+                str(self.request.id),
+                attempt,
+                f'{type(error).__name__}: {error}',
+            )
             logger.exception(
                 'Celery task failed task_id=%s attempt=%s duration_seconds=%.3f error=%s',
                 self.request.id,
