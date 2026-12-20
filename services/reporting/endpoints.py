@@ -1,19 +1,22 @@
 from datetime import date
 
 from fastapi import APIRouter, Query
-from sqlmodel import create_engine, text
+from sqlmodel import text
 
-from data.pipelines.pipeline import weekly_business_performance
-from services.api.app.database import get_db
+from celery.result import AsyncResult
+from services.celery_app import app as celery_app, run_weekly_business_performance
 from services.reporting.models import (
     PipelineRunLatestResponse,
-    PipelineRunTriggerResponse,
+    PipelineRunTaskRequest,
+    TaskAcceptedResponse,
+    TaskStatusResponse,
     WeeklyLocationPerformanceItem,
     WeeklyLocationPerformanceResponse,
 )
 
 
 router = APIRouter(prefix='/reporting', tags=['Reporting'])
+tasks_router = APIRouter(tags=['Tasks'])
 
 
 def open_reporting_engine():
@@ -67,7 +70,33 @@ def latest_pipeline_run():
     return dict(row)
 
 
-@router.post('/pipeline-runs', response_model=PipelineRunTriggerResponse)
-def trigger_pipeline_run():
-    result = weekly_business_performance()
-    return result
+@router.post('/pipeline-runs', response_model=TaskAcceptedResponse, status_code=202)
+def trigger_pipeline_run(
+    payload: PipelineRunTaskRequest,
+    response: Response,
+) -> TaskAcceptedResponse:
+    task = run_weekly_business_performance.apply_async(
+        args=[payload.week_start.isoformat()],
+    )
+    return TaskAcceptedResponse(task_id=task.id)
+
+
+@tasks_router.get('/tasks/{task_id}', response_model=TaskStatusResponse)
+def get_task_status(task_id: str) -> TaskStatusResponse:
+    task_result = AsyncResult(task_id, app=celery_app)
+    lifecycle = {
+        'PENDING': 'pending',
+        'RECEIVED': 'pending',
+        'STARTED': 'started',
+        'RETRY': 'started',
+        'SUCCESS': 'success',
+        'FAILURE': 'failure',
+    }
+    result = task_result.result if task_result.ready() else None
+    if task_result.failed():
+        result = {'error': str(task_result.result)}
+    return TaskStatusResponse(
+        task_id=task_id,
+        status=lifecycle.get(task_result.state, task_result.state.lower()),
+        result=result if isinstance(result, dict) else ({'value': result} if result is not None else None),
+    )

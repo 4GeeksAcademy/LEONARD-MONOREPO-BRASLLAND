@@ -37,3 +37,17 @@ class PipelineRunTriggerResponse(BaseModel):
     extracted_records: int
     rows_written: int
     optional_snapshot: str
+
+
+class PipelineRunTaskRequest(BaseModel):
+    week_start: date
+
+
+class TaskAcceptedResponse(BaseModel):
+    task_id: str
+
+
+class TaskStatusResponse(BaseModel):
+    task_id: str
+    status: str
+    result: dict | None = None
