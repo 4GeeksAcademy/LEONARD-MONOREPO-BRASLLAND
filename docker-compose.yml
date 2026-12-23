@@ -35,6 +35,7 @@ services:
     environment:
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3001}
       TELEMETRY_ENDPOINT: ${TELEMETRY_ENDPOINT:-http://backend:8012/telemetry/events}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
     ports:
       - "8012:8012"
     volumes:
@@ -43,6 +44,52 @@ services:
       - ./shared:/workspace/shared
       - ./data:/workspace/data
       - ./uis/backoffice/public:/workspace/uis/backoffice/public:ro
+    networks:
+      - company
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - async-task-redis-data:/data
+    networks:
+      - company
+
+  flower:
+    image: mher/flower:2.0
+    command: ["celery", "--broker=${REDIS_URL:-redis://redis:6379/0}", "flower", "--address=0.0.0.0", "--port=5555"]
+    environment:
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    ports:
+      - "5555:5555"
+    depends_on:
+      - redis
+    networks:
+      - company
+
+  async-worker:
+    build:
+      context: ./services
+      dockerfile: Dockerfile
+      additional_contexts:
+        packages: ./packages
+        shared: ./shared
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      PYTHONPATH: /workspace
+    command: ["celery", "-A", "services.celery_app", "worker", "--loglevel=INFO"]
+    volumes:
+      - ./services:/workspace/services
+      - ./packages:/workspace/packages
+      - ./shared:/workspace/shared
+      - ./data:/workspace/data
+    working_dir: /workspace
+    depends_on:
+      - redis
     networks:
       - company
 
@@ -78,3 +125,4 @@ volumes:
   ui-backoffice-node-modules:
   ui-website-next-cache:
   ui-tracker-next-cache:
+  async-task-redis-data:
