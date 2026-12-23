@@ -71,8 +71,8 @@ services:
 
   async-worker:
     build:
-      context: .
-      dockerfile: services/Dockerfile
+      context: ./services
+      dockerfile: Dockerfile
       additional_contexts:
         packages: ./packages
         shared: ./shared
@@ -80,9 +80,13 @@ services:
       - .env
     environment:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-    command: ["uv", "run", "celery", "-A", "services.celery_app", "worker", "--loglevel=INFO"]
+      PYTHONPATH: /workspace
+    command: ["celery", "-A", "services.celery_app", "worker", "--loglevel=INFO"]
     volumes:
-      - .:/workspace
+      - ./services:/workspace/services
+      - ./packages:/workspace/packages
+      - ./shared:/workspace/shared
+      - ./data:/workspace/data
     working_dir: /workspace
     depends_on:
       - redis

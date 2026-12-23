@@ -6,6 +6,7 @@ dependencies = [
     "brasaland-api",
     "celery>=5.7.0",
     "flower>=2.2.0",
+    "packaging>=21.3,<26.3",
     "prefect>=3",
     "redis>=8.2.1",
 ]

@@ -1,10 +1,8 @@
 from datetime import date
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response, status
 from sqlmodel import text
 
-from celery.result import AsyncResult
-from services.celery_app import app as celery_app, run_weekly_business_performance
 from services.reporting.models import (
     PipelineRunLatestResponse,
     PipelineRunTaskRequest,
@@ -75,6 +73,7 @@ def trigger_pipeline_run(
     payload: PipelineRunTaskRequest,
     response: Response,
 ) -> TaskAcceptedResponse:
+    from services.celery_app import run_weekly_business_performance
     task = run_weekly_business_performance.apply_async(
         args=[payload.week_start.isoformat()],
     )
@@ -83,6 +82,8 @@ def trigger_pipeline_run(
 
 @tasks_router.get('/tasks/{task_id}', response_model=TaskStatusResponse)
 def get_task_status(task_id: str) -> TaskStatusResponse:
+    from celery.result import AsyncResult
+    from services.celery_app import app as celery_app
     task_result = AsyncResult(task_id, app=celery_app)
     lifecycle = {
         'PENDING': 'pending',
