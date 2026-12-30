@@ -2,10 +2,12 @@ import { getLocationDimensions, track } from './telemetry.js';
 
 export function emitInboundOrderCreated(order, ingredient) {
   const dimensions = getLocationDimensions(order.location_id, ingredient.category);
-  if (!dimensions || !order.supplier_id || !Number.isFinite(order.quantity) || !Number.isFinite(order.unit_price)) return false;
+  // A supplier outside the directory has no identifier, so its name is used.
+  const supplierId = order.supplier_id ?? order.supplier_name;
+  if (!dimensions || !supplierId || !Number.isFinite(order.quantity) || !Number.isFinite(order.unit_price)) return false;
   track('inbound_order_created', {
     orderId: String(order.id),
-    supplierId: order.supplier_id,
+    supplierId,
     productCount: 1,
     totalQuantity: order.quantity,
     totalCost: order.quantity * order.unit_price,
@@ -59,7 +61,6 @@ export function emitDirectStockEditRejected(locationId, ingredient, attemptedQua
   const dimensions = getLocationDimensions(locationId, ingredient.category);
   if (!dimensions || !Number.isInteger(attemptedQuantityChange)) return false;
   track('direct_stock_edit_rejected', {
-    locationId,
     productId: ingredient.sku,
     attemptedQuantityChange,
     rejectionReason,

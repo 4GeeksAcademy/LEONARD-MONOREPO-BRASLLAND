@@ -16,8 +16,8 @@
 .inventory-badge.exit { background: #e7effa; color: #245a8b; }
 .row-actions { display: flex; gap: 8px; }
 .row-actions a { text-decoration: none; }
-.inventory-table td { overflow-wrap: anywhere; }
-.inventory-table .user-uuid { min-width: 160px; max-width: 230px; font-size: 11px; }
+.inventory-table td { overflow-wrap: break-word; }
+.inventory-table .user-uuid { overflow-wrap: anywhere; min-width: 160px; max-width: 230px; font-size: 11px; }
 .sidebar #logout { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; }
 #page-status { color: var(--muted); font-size: 12px; }
 #location-field label { max-width: 340px; }
