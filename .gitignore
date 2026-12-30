@@ -19,6 +19,8 @@ uis/backoffice/public/incidents.js
 uis/backoffice/public/incidents.css
 uis/backoffice/public/inventory.js
 uis/backoffice/public/inventory.css
+uis/backoffice/public/telemetry.js
+uis/backoffice/public/telemetry.css
 data/suppliers.json
 services/api/*.egg-info/
 build/

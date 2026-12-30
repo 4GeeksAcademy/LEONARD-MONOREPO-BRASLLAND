@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
       { source: "/telemetry/:path*", destination: `${backend}/telemetry/:path*` },
       { source: "/backoffice/", destination: `${backend}/backoffice/index.html` },
       { source: "/backoffice/incidents/", destination: `${backend}/backoffice/incidents/index.html` },
+      { source: "/backoffice/telemetry/", destination: `${backend}/backoffice/telemetry/index.html` },
       { source: "/backoffice/suppliers/", destination: `${backend}/backoffice/suppliers/index.html` },
       ...["products", "orders", "orders/inbound", "orders/outbound"].flatMap((route) =>
         ["", "/"].map((suffix) => ({

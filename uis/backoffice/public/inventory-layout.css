@@ -27,3 +27,8 @@
   .inventory-table { min-width: 760px; }
   .topbar { flex-wrap: wrap; height: auto; min-height: 69px; padding-block: 12px; }
 }
+.period-form { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin-bottom: 20px; }
+.period-form label { display: grid; gap: 6px; font-size: 13px; }
+.period-form input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.report-section { margin-top: 32px; }
+.report-section p { color: var(--muted); font-size: 13px; }
