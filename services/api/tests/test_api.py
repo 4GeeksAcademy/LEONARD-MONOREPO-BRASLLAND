@@ -5,33 +5,35 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from services.api.app.main import app, analyses
+from services.api.tests.helpers import sign_in, signed_in_client
 from incident_analysis.test_analysis import benchmark_rows, csv_source
 
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
         analyses.clear()
-        self.client = TestClient(app)
+        self.client = signed_in_client(self)
 
     def upload(self, rows=None):
         return self.client.post("/api/incidents/analyze", files={
             "file": ("synthetic.csv", csv_source(rows or benchmark_rows()).getvalue().encode(), "text/csv")
         })
 
-    def test_upload_export_and_browser_isolation(self):
+    def test_upload_export_and_user_isolation(self):
         self.assertEqual(self.client.get("/api/incidents/results/export").status_code, 404)
         response = self.upload()
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["satisfaction"]["average"], 3.46)
         self.assertEqual(response.json()["invalid_records"], 4)
-        self.assertIn("HttpOnly", response.headers["set-cookie"])
         exported = self.client.get("/api/incidents/results/export")
         self.assertEqual(exported.status_code, 200)
         self.assertIn('filename="results.csv"', exported.headers["content-disposition"])
         self.assertIn("satisfaction.average,3.46", exported.text)
         self.assertNotIn("BRS-000001", exported.text)
-        with TestClient(app) as other:
-            self.assertEqual(other.get("/api/incidents/results/export").status_code, 404)
+        other = TestClient(app)
+        self.assertEqual(other.get("/api/incidents/results/export").status_code, 401)
+        sign_in(other, email="other@example.com")
+        self.assertEqual(other.get("/api/incidents/results/export").status_code, 404)
 
     def test_input_errors_and_last_successful_result(self):
         self.upload()
