@@ -2,11 +2,14 @@ import { test, expect } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { signIn } from './session.js';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const sample = path.join(root, 'scripts/incidents-brasaland-demo.csv');
 const screenshots = path.join(root, 'docs/incident-analysis');
 mkdirSync(screenshots, { recursive: true });
+
+test.beforeEach(({ page }) => signIn(page));
 
 for (const [name, viewport] of Object.entries({
   desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 },

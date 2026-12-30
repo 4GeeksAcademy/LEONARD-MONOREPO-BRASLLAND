@@ -197,6 +197,11 @@ function renderSummary(summary) {
 class RequestFailure extends Error {}
 
 async function errorMessage(response) {
+  if (response.status === 400) {
+    // The analyzer explains what is wrong with the file, for example which columns it expects.
+    const { detail } = await response.json().catch(() => ({}));
+    if (typeof detail === 'string') return `${detail} Correct the file and try again.`;
+  }
   if (response.status === 400 || response.status === 415) return 'Please choose a valid UTF-8 CSV file and try again.';
   if (response.status === 413) return 'This file is too large. Choose a smaller CSV and try again.';
   if (response.status === 404) return 'There are no analysis results to download yet. Analyze a file first.';
