@@ -133,6 +133,14 @@ describe("apiRequest", () => {
     await expect(apiRequest("/auth/login", {}, false)).rejects.toMatchObject({ status, message: expect.stringContaining(message) });
   });
 
+  test.each([
+    ["Current password is incorrect.", "Your current password is incorrect"],
+    ["Invalid or expired reset token.", "Request a new one"],
+  ])("explains how to solve: %s", async (detail, message) => {
+    fetchMock.mockResolvedValue(Response.json({ detail }, { status: 400 }));
+    await expect(apiRequest("/auth/reset-password", {}, false)).rejects.toMatchObject({ message: expect.stringContaining(message) });
+  });
+
   test("duplicate email identifies the field to correct", async () => {
     fetchMock.mockResolvedValue(Response.json({}, { status: 409 }));
     await expect(apiRequest("/users", {}, false)).rejects.toMatchObject({
@@ -142,11 +150,11 @@ describe("apiRequest", () => {
 
   test("validation errors select valid field names and ignore malformed issues", async () => {
     fetchMock.mockResolvedValue(Response.json({ detail: [
-      { loc: ["body", "password"], msg: "sensitive details" },
-      null, "invalid", {}, { loc: "not-an-array" }, { loc: ["body", 0] },
+      { field: "password", message: "Value error, Password must not exceed 72 UTF-8 bytes." },
+      null, "invalid", {}, { field: "phone" }, { field: 0, message: "text" },
     ] }, { status: 422 }));
     await expect(apiRequest("/users", {}, false)).rejects.toMatchObject({
-      fields: { password: "Please check this field and try again." },
+      fields: { password: "Password must not exceed 72 UTF-8 bytes." },
     });
   });
 

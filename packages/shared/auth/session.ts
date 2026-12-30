@@ -8,7 +8,14 @@ export class ApiError extends Error {
   }
 }
 
-function publicErrorMessage(status: number): string {
+// Any other text of the server is not shown: it could have internal details.
+const KNOWN_ERRORS: Record<string, string> = {
+  "Current password is incorrect.": "Your current password is incorrect. Check it and try again.",
+  "Invalid or expired reset token.": "This reset link is no longer valid. Request a new one.",
+};
+
+function publicErrorMessage(status: number, detail: unknown): string {
+  if (typeof detail === "string" && detail in KNOWN_ERRORS) return KNOWN_ERRORS[detail];
   if (status === 400) return "We couldn't process that request. Please review your information and try again.";
   if (status === 401) return "Your email or password is incorrect. Please try again.";
   if (status === 403) return "You don't have permission to complete this action.";
@@ -61,13 +68,13 @@ export async function apiRequest<T>(url: string, init: RequestInit = {}, protect
     if (Array.isArray(payload?.detail)) {
       for (const issue of payload.detail) {
         if (typeof issue !== "object" || issue === null) continue;
-        const location = (issue as { loc?: unknown }).loc;
-        const field = Array.isArray(location) ? location.at(-1) : undefined;
-        if (typeof field === "string") fields[field] = "Please check this field and try again.";
+        const { field, message } = issue as { field?: unknown; message?: unknown };
+        // Pydantic puts "Value error, " before the messages that the API writes.
+        if (typeof field === "string" && typeof message === "string") fields[field] = message.replace(/^Value error, /, "");
       }
     }
     if (response.status === 409) fields.email = "An account with this email already exists.";
-    throw new ApiError(publicErrorMessage(response.status), response.status, fields);
+    throw new ApiError(publicErrorMessage(response.status, payload?.detail), response.status, fields);
   }
   if (response.status === 204) return undefined as T;
   try {

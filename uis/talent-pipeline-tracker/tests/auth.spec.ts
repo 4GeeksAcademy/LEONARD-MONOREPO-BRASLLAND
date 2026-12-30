@@ -114,13 +114,13 @@ test("registration shows API field errors and duplicate email", async ({ page })
   await page.getByLabel("Email", { exact: true }).fill(userEmail);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
-  await expect(page.locator("#email-error")).toHaveText("Email is already registered.");
+  await expect(page.locator("#email-error")).toHaveText("An account with this email already exists.");
   await page.getByLabel("Email", { exact: true }).fill(email());
   await page.getByLabel("Password", { exact: true }).fill("x".repeat(8) + "\u{1f600}".repeat(20));
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await expect(page.locator("#password-error")).toContainText("72 UTF-8 bytes");
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.route("**/api/backend/users", route => route.fulfill({ status: 422, json: { detail: [{ loc: ["body", "phone"], msg: "Invalid phone" }] } }));
+  await page.route("**/api/backend/users", route => route.fulfill({ status: 422, json: { detail: [{ field: "phone", message: "Invalid phone" }] } }));
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await expect(page.locator("#phone-error")).toHaveText("Invalid phone");
 });
@@ -164,7 +164,7 @@ test("reset-password reports an invalid token and offers a new link", async ({ p
   await page.getByLabel("New password", { exact: true }).fill("New-frontend-password");
   await page.getByLabel("Confirm new password", { exact: true }).fill("New-frontend-password");
   await page.getByRole("button", { name: "Reset password" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Invalid or expired reset token.");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("This reset link is no longer valid. Request a new one.");
   await expect(page.getByRole("link", { name: "Request a new reset link" })).toHaveAttribute("href", "/forgot-password");
 });
 
