@@ -2,291 +2,67 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Brasaland Digital | Department Application Form</title>
-    <meta
-      name="description"
-      content="Submit a Brasaland department request for digital automation, API, telemetry, and AI workflow initiatives."
-    />
-    <script src="https://cdn.tailwindcss.com"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Join Brasa Points | Brasaland</title>
+    <meta name="description" content="Register for Brasa Points, the Brasaland loyalty program for customers 18 or older in Colombia and the United States." />
+    <meta name="theme-color" content="#7c2d12" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="assets/site.css" />
     <script src="validation.js" defer></script>
   </head>
-  <body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
-    <header class="border-b border-slate-200 bg-white" role="banner">
-      <div class="mx-auto flex w-full max-w-4xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-        <a href="index.html" class="text-lg font-black tracking-tight text-slate-900">Brasaland Digital</a>
-        <nav aria-label="Page navigation">
-          <div class="flex items-center gap-2">
-            <a href="project-shell.html" class="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-100">
-              Milestone Navigator
-            </a>
-            <a href="index.html" class="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-100">
-              Back to landing
-            </a>
-          </div>
-        </nav>
+  <body class="bg-stone-100 text-stone-900 antialiased">
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:font-semibold">Skip to content</a>
+    <header class="border-b border-stone-200 bg-white">
+      <div class="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
+        <a href="index.html" class="text-2xl font-black tracking-tight text-orange-900">Brasaland</a>
+        <nav aria-label="Page navigation"><a href="index.html" class="inline-block py-2 font-medium underline hover:text-orange-800">Back to home</a></nav>
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-      <section aria-labelledby="form-title">
-        <h1 id="form-title" class="text-3xl font-black tracking-tight sm:text-4xl">Department Application Form</h1>
-        <p class="mt-3 max-w-3xl text-sm text-slate-600 sm:text-base">
-          Use this form to request a digital initiative for Brasaland operations across Colombia and Florida.
-          All required fields are marked and validated before submission.
-        </p>
+    <main id="main-content" class="mx-auto max-w-3xl px-4 py-10 sm:px-6 md:py-14">
+      <h1 class="text-3xl font-black sm:text-4xl">Join Brasa Points</h1>
+      <p class="mt-3 text-lg text-stone-700">For customers 18 or older who want to earn points with their visits. Fields marked with * are required.</p>
+      <p class="mt-5 rounded-lg bg-amber-100 p-4 font-semibold">Want to place an order? Call your favorite location or visit us directly. Online ordering coming soon!</p>
+
+      <div id="form-summary" role="alert" class="mt-6 rounded-lg border border-red-700 bg-red-50 p-4 font-semibold text-red-800 empty:hidden"></div>
+      <section id="success" tabindex="-1" hidden aria-labelledby="success-title" class="mt-6 rounded-lg border border-green-800 bg-green-50 p-6 focus:outline-3 focus:outline-green-700">
+        <h2 id="success-title" class="text-2xl font-black text-green-900">Welcome to Brasa Points!</h2>
+        <p class="mt-3">Your registration was successful. You will receive a confirmation email in the next few minutes with your account details and how to start earning points.</p>
+        <p class="mt-3">You can now enjoy your benefits at any of our 14 locations!</p>
       </section>
 
-      <section class="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-label="Application form container">
-        <div
-          id="formStatus"
-          class="mb-6 hidden rounded-xl border px-4 py-3 text-sm font-medium"
-          role="status"
-          aria-live="polite"
-        ></div>
+      <form id="registration-form" novalidate class="mt-8 space-y-8 rounded-lg bg-white p-5 sm:p-8">
+        <fieldset class="border-t border-stone-300 pt-6"><legend class="pr-4 text-xl font-bold">Your details</legend><div class="mt-4 grid gap-5 sm:grid-cols-2">
+          <div><label for="full-name" class="font-semibold">Full name <span aria-hidden="true">*</span></label><input id="full-name" name="full-name" type="text" required autocomplete="name" aria-describedby="full-name-error" class="mt-1 w-full rounded-lg border border-stone-500 bg-white px-3 py-3 text-base focus:border-orange-800 focus:outline-3 focus:outline-orange-300 aria-invalid:border-red-700 aria-invalid:bg-red-50 disabled:bg-stone-200" /><p id="full-name-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+          <div><label for="email" class="font-semibold">Email <span aria-hidden="true">*</span></label><input id="email" name="email" type="email" required autocomplete="email" aria-describedby="email-error" class="mt-1 w-full rounded-lg border border-stone-500 bg-white px-3 py-3 text-base focus:border-orange-800 focus:outline-3 focus:outline-orange-300 aria-invalid:border-red-700 aria-invalid:bg-red-50 disabled:bg-stone-200" /><p id="email-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+          <div><label for="phone" class="font-semibold">Phone <span aria-hidden="true">*</span></label><p id="phone-hint" class="text-sm text-stone-600">Include the country code: +57 or +1</p><input id="phone" name="phone" type="tel" required autocomplete="tel" aria-describedby="phone-hint phone-error" class="mt-1 w-full rounded-lg border border-stone-500 bg-white px-3 py-3 text-base focus:border-orange-800 focus:outline-3 focus:outline-orange-300 aria-invalid:border-red-700 aria-invalid:bg-red-50 disabled:bg-stone-200" /><p id="phone-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+          <div><label for="date-of-birth" class="font-semibold">Date of birth <span aria-hidden="true">*</span></label><input id="date-of-birth" name="date-of-birth" type="date" required autocomplete="bday" aria-describedby="date-of-birth-error" class="mt-1 w-full rounded-lg border border-stone-500 bg-white px-3 py-3 text-base focus:border-orange-800 focus:outline-3 focus:outline-orange-300 aria-invalid:border-red-700 aria-invalid:bg-red-50 disabled:bg-stone-200" /><p id="date-of-birth-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+        </div></fieldset>
 
-        <form id="applicationForm" class="space-y-8" novalidate>
-          <fieldset class="space-y-4">
-            <legend class="text-lg font-bold text-slate-900">Requester Information</legend>
+        <fieldset class="border-t border-stone-300 pt-6"><legend class="pr-4 text-xl font-bold">Your Brasaland</legend><div class="mt-4 grid gap-5 sm:grid-cols-2">
+          <div><label for="country" class="font-semibold">Country <span aria-hidden="true">*</span></label><select id="country" name="country" required aria-describedby="country-error" class="mt-1 w-full rounded-lg border border-stone-500 bg-white px-3 py-3 text-base focus:border-orange-800 focus:outline-3 focus:outline-orange-300 aria-invalid:border-red-700 aria-invalid:bg-red-50 disabled:bg-stone-200"><option value="">Select an option</option><option value="Colombia">Colombia</option><option value="United States">United States</option></select><p id="country-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+          <div><label for="city" class="font-semibold">City <span aria-hidden="true">*</span></label><select id="city" name="city" required disabled aria-describedby="city-error" class="mt-1 w-full rounded-lg border border-stone-500 bg-white px-3 py-3 text-base focus:border-orange-800 focus:outline-3 focus:outline-orange-300 aria-invalid:border-red-700 aria-invalid:bg-red-50 disabled:bg-stone-200"><option value="">Select your country first</option></select><p id="city-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+          <div><label for="favorite-location" class="font-semibold">Favorite Brasaland location <span class="font-normal text-stone-600">(optional)</span></label><select id="favorite-location" name="favorite-location" disabled aria-describedby="favorite-location-error" class="mt-1 w-full rounded-lg border border-stone-500 bg-white px-3 py-3 text-base focus:border-orange-800 focus:outline-3 focus:outline-orange-300 aria-invalid:border-red-700 aria-invalid:bg-red-50 disabled:bg-stone-200"><option value="">Select your city first</option></select><p id="favorite-location-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+          <div><label for="found-us" class="font-semibold">How did you find us? <span aria-hidden="true">*</span></label><select id="found-us" name="found-us" required aria-describedby="found-us-error" class="mt-1 w-full rounded-lg border border-stone-500 bg-white px-3 py-3 text-base focus:border-orange-800 focus:outline-3 focus:outline-orange-300 aria-invalid:border-red-700 aria-invalid:bg-red-50 disabled:bg-stone-200"><option value="">Select an option</option><option value="Social media">Social media</option><option value="Recommendation">Recommendation</option><option value="Walked by">Walked by</option><option value="Internet search">Internet search</option><option value="Other">Other</option></select><p id="found-us-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+        </div></fieldset>
 
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label for="requesterName" class="mb-1 block text-sm font-semibold text-slate-800">Full name *</label>
-                <input
-                  id="requesterName"
-                  name="requesterName"
-                  type="text"
-                  required
-                  autocomplete="name"
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="requesterNameError"
-                />
-                <p id="requesterNameError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
+        <fieldset class="border-t border-stone-300 pt-6"><legend class="pr-4 text-xl font-bold">Dietary preferences <span class="text-base font-normal text-stone-600">(optional)</span></legend><div class="mt-2 grid sm:grid-cols-2">
+          <div><label for="diet-none" class="flex items-start gap-3 py-2"><input id="diet-none" name="dietary-preferences" type="checkbox" value="No restrictions" class="mt-1 size-5 shrink-0 accent-orange-800 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-orange-700" /><span>No restrictions</span></label></div>
+          <div><label for="diet-vegetarian" class="flex items-start gap-3 py-2"><input id="diet-vegetarian" name="dietary-preferences" type="checkbox" value="Vegetarian" class="mt-1 size-5 shrink-0 accent-orange-800 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-orange-700" /><span>Vegetarian</span></label></div>
+          <div><label for="diet-gluten-free" class="flex items-start gap-3 py-2"><input id="diet-gluten-free" name="dietary-preferences" type="checkbox" value="Gluten-free" class="mt-1 size-5 shrink-0 accent-orange-800 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-orange-700" /><span>Gluten-free</span></label></div>
+          <div><label for="diet-other" class="flex items-start gap-3 py-2"><input id="diet-other" name="dietary-preferences" type="checkbox" value="Other" class="mt-1 size-5 shrink-0 accent-orange-800 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-orange-700" /><span>Other</span></label></div>
+        </div></fieldset>
 
-              <div>
-                <label for="department" class="mb-1 block text-sm font-semibold text-slate-800">Department *</label>
-                <select
-                  id="department"
-                  name="department"
-                  required
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="departmentError"
-                >
-                  <option value="">Select department</option>
-                  <option value="Restaurant Operations">Restaurant Operations</option>
-                  <option value="Procurement and Suppliers">Procurement and Suppliers</option>
-                  <option value="Marketing and Digital Experience">Marketing and Digital Experience</option>
-                  <option value="People and Culture">People and Culture</option>
-                  <option value="Training and Quality Standards">Training and Quality Standards</option>
-                  <option value="Technology">Technology</option>
-                  <option value="Executive Direction">Executive Direction</option>
-                </select>
-                <p id="departmentError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
+        <fieldset class="border-t border-stone-300 pt-6"><legend class="pr-4 text-xl font-bold">Program terms</legend><div class="mt-2">
+          <div><label for="terms" class="flex items-start gap-3 py-2"><input id="terms" name="terms" type="checkbox" value="accepted" required aria-describedby="terms-error" class="mt-1 size-5 shrink-0 accent-orange-800 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-orange-700" /><span>I accept program terms <span aria-hidden="true">*</span></span></label><p id="terms-error" class="mt-1 font-medium text-red-700 empty:hidden" aria-live="polite"></p></div>
+          <div><label for="offers" class="flex items-start gap-3 py-2"><input id="offers" name="offers" type="checkbox" value="accepted" class="mt-1 size-5 shrink-0 accent-orange-800 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-orange-700" /><span>I want to receive offers via email</span></label></div>
+        </div></fieldset>
 
-              <div>
-                <label for="workEmail" class="mb-1 block text-sm font-semibold text-slate-800">Work email *</label>
-                <input
-                  id="workEmail"
-                  name="workEmail"
-                  type="email"
-                  required
-                  autocomplete="email"
-                  placeholder="name@brasaland.com"
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="workEmailError"
-                />
-                <p id="workEmailError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-
-              <div>
-                <label for="workPhone" class="mb-1 block text-sm font-semibold text-slate-800">Work phone *</label>
-                <input
-                  id="workPhone"
-                  name="workPhone"
-                  type="tel"
-                  required
-                  autocomplete="tel"
-                  placeholder="+57 300 111 2233"
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="workPhoneError"
-                />
-                <p id="workPhoneError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-            </div>
-          </fieldset>
-
-          <fieldset class="space-y-4">
-            <legend class="text-lg font-bold text-slate-900">Location and Market</legend>
-
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label for="locationId" class="mb-1 block text-sm font-semibold text-slate-800">Location ID (14 total) *</label>
-                <select
-                  id="locationId"
-                  name="locationId"
-                  required
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="locationIdError"
-                >
-                  <option value="">Select location</option>
-                  <option value="CO-MED-01">CO-MED-01</option>
-                  <option value="CO-MED-02">CO-MED-02</option>
-                  <option value="CO-MED-03">CO-MED-03</option>
-                  <option value="CO-MED-04">CO-MED-04</option>
-                  <option value="CO-MED-05">CO-MED-05</option>
-                  <option value="CO-MED-06">CO-MED-06</option>
-                  <option value="CO-MED-07">CO-MED-07</option>
-                  <option value="CO-MED-08">CO-MED-08</option>
-                  <option value="US-MIA-01">US-MIA-01</option>
-                  <option value="US-MIA-02">US-MIA-02</option>
-                  <option value="US-MIA-03">US-MIA-03</option>
-                  <option value="US-MIA-04">US-MIA-04</option>
-                  <option value="US-MIA-05">US-MIA-05</option>
-                  <option value="US-MIA-06">US-MIA-06</option>
-                </select>
-                <p id="locationIdError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-
-              <div>
-                <label for="countryMarket" class="mb-1 block text-sm font-semibold text-slate-800">Country market *</label>
-                <select
-                  id="countryMarket"
-                  name="countryMarket"
-                  required
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="countryMarketError"
-                >
-                  <option value="">Select market</option>
-                  <option value="Colombia">Colombia</option>
-                  <option value="United States (Florida)">United States (Florida)</option>
-                </select>
-                <p id="countryMarketError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-            </div>
-          </fieldset>
-
-          <fieldset class="space-y-4">
-            <legend class="text-lg font-bold text-slate-900">Automation Request</legend>
-
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div class="sm:col-span-2">
-                <label for="challengeType" class="mb-1 block text-sm font-semibold text-slate-800">Challenge type from milestone map *</label>
-                <select
-                  id="challengeType"
-                  name="challengeType"
-                  required
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="challengeTypeError"
-                >
-                  <option value="">Select challenge</option>
-                  <option value="Real-time sales dashboard">Real-time sales dashboard</option>
-                  <option value="Intelligent ingredient ordering">Intelligent ingredient ordering</option>
-                  <option value="No-sales opening-hours alerts">No-sales opening-hours alerts</option>
-                  <option value="Supplier price history and alerts">Supplier price history and alerts</option>
-                  <option value="Digital loyalty and ordering app">Digital loyalty and ordering app</option>
-                  <option value="Customer CRM and personalization engine">Customer CRM and personalization engine</option>
-                  <option value="HR portal and onboarding automation">HR portal and onboarding automation</option>
-                  <option value="Training platform and recipe update push">Training platform and recipe update push</option>
-                  <option value="Central API and telemetry pipeline">Central API and telemetry pipeline</option>
-                  <option value="Executive AI assistant and Monday report">Executive AI assistant and Monday report</option>
-                </select>
-                <p id="challengeTypeError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-
-              <div>
-                <label for="targetDate" class="mb-1 block text-sm font-semibold text-slate-800">Target launch date *</label>
-                <input
-                  id="targetDate"
-                  name="targetDate"
-                  type="date"
-                  required
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="targetDateError"
-                />
-                <p id="targetDateError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-
-              <div>
-                <label for="weeklyIncidents" class="mb-1 block text-sm font-semibold text-slate-800">Weekly incidents affected *</label>
-                <input
-                  id="weeklyIncidents"
-                  name="weeklyIncidents"
-                  type="number"
-                  min="1"
-                  max="50000"
-                  required
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="weeklyIncidentsError"
-                />
-                <p id="weeklyIncidentsError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-
-              <div class="sm:col-span-2">
-                <label for="currentProcess" class="mb-1 block text-sm font-semibold text-slate-800">Current process and tools (e.g., WhatsApp, Excel, PDF reports) *</label>
-                <textarea
-                  id="currentProcess"
-                  name="currentProcess"
-                  rows="4"
-                  required
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="currentProcessError"
-                ></textarea>
-                <p id="currentProcessError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-
-              <div class="sm:col-span-2">
-                <label for="expectedOutcome" class="mb-1 block text-sm font-semibold text-slate-800">Expected business outcome *</label>
-                <textarea
-                  id="expectedOutcome"
-                  name="expectedOutcome"
-                  rows="3"
-                  required
-                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none ring-orange-500 transition focus:border-orange-500 focus:ring-2"
-                  aria-describedby="expectedOutcomeError"
-                ></textarea>
-                <p id="expectedOutcomeError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-              </div>
-            </div>
-          </fieldset>
-
-          <fieldset class="space-y-4">
-            <legend class="text-lg font-bold text-slate-900">Approval</legend>
-
-            <div>
-              <label class="inline-flex items-start gap-3 text-sm text-slate-700" for="confirmData">
-                <input
-                  id="confirmData"
-                  name="confirmData"
-                  type="checkbox"
-                  required
-                  class="mt-1 h-4 w-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500"
-                  aria-describedby="confirmDataError"
-                />
-                <span>I confirm this request represents a real Brasaland department need and includes accurate operational context. *</span>
-              </label>
-              <p id="confirmDataError" class="mt-1 text-sm text-red-600" aria-live="polite"></p>
-            </div>
-          </fieldset>
-
-          <div class="flex flex-col gap-3 sm:flex-row">
-            <button
-              type="submit"
-              class="inline-flex items-center justify-center rounded-full bg-orange-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-orange-700"
-            >
-              Submit application
-            </button>
-            <button
-              type="reset"
-              id="clearFormButton"
-              class="inline-flex items-center justify-center rounded-full border border-slate-300 px-6 py-3 text-sm font-bold text-slate-700 transition hover:border-slate-400 hover:bg-slate-100"
-            >
-              Clear form
-            </button>
-          </div>
-        </form>
-      </section>
+        <div class="flex flex-col gap-3 sm:flex-row">
+          <button type="submit" class="rounded-lg bg-orange-800 px-6 py-3 text-lg font-bold text-white hover:bg-orange-900 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-orange-800">Join Brasa Points</button>
+          <button type="reset" class="rounded-lg border border-stone-500 px-6 py-3 text-lg font-bold hover:bg-stone-100 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-orange-800">Clear form</button>
+        </div>
+      </form>
     </main>
   </body>
 </html>
