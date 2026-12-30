@@ -69,10 +69,10 @@ Product reads require a Brasaland `location_id` (`COL-01` through `COL-10` or
 
 | Endpoint | Contract |
 | --- | --- |
-| `POST /api/incidents` | Creates a validated incident with title, description, category, status, origin, and branch. |
+| `POST /api/incidents` | Creates a validated incident with title, description, category, status, origin, and branch. Invalid fields return `400` with `{"detail": [{"field", "message"}]}`. |
 | `GET /api/incidents` | Lists incidents; optional `status`, `origin`, `branch`, and `category` filters. |
 | `GET /api/incidents/{id}` | Returns one incident or `404`. |
-| `PATCH /api/incidents/{id}/status` | Applies a lifecycle-valid status transition. |
+| `PATCH /api/incidents/{id}/status` | Moves `open` to `in_progress` or `discarded`, and `in_progress` to `resolved` or `discarded`. Anything else is `400`. |
 | `GET /api/incidents/summary` | Returns totals by status, category, origin, and branch. |
 | `GET /inventory/products?location_id=COL-01` | Lists ingredients with stock at the selected location. |
 | `POST /inventory/products` | Creates an ingredient with zero stock. |
@@ -174,7 +174,9 @@ expiry, single-use behavior, and password updates.
 
 Historical incidents can be loaded with `uv run --project services/api python
 scripts/seed_incidents.py [path/to/incidents.csv]`. The default source is
-`data/raw/incidents-brasaland.csv` when present, otherwise the bundled demo CSV.
+`incidents-brasaland.csv` at the repository root: 96 valid rows (32 open, 50 resolved,
+14 discarded). It also translates incidents saved with the old CSV codes, so run it once
+after updating an existing database, with the API stopped.
 The seeder and API use the same TinyDB file; override it with
 `SUPPLIERS_DB_PATH`. Repeated runs skip previously imported CSV IDs.
 
