@@ -33,7 +33,14 @@ async function api(url, options = {}) {
   }
   if (!response.ok) {
     if (response.status === 404) throw new Error('That supplier is no longer available. Refresh the directory and try again.');
-    if (response.status === 422) throw new Error('Please review the supplier information and try again.');
+    if (response.status === 422) {
+      const { detail } = await response.json().catch(() => ({}));
+      const reasons = Array.isArray(detail)
+        ? detail.filter(issue => issue?.field && issue?.message)
+          .map(issue => `${issue.field.replaceAll('_', ' ')}: ${issue.message.replace(/^Value error, /, '')}`)
+        : [];
+      throw new Error(`Review the supplier information and try again. ${reasons.join('. ')}`.trim());
+    }
     throw new Error('The request could not be completed. Please try again.');
   }
   try {
@@ -197,8 +204,8 @@ form.addEventListener('submit', async (event) => {
     form.reset();
     validateCategories();
     await load();
-  } catch {
-    showError('form-error', 'The supplier could not be registered. Review the form and try again.');
+  } catch (error) {
+    showError('form-error', error.message);
   } finally {
     submit.disabled = false;
       if (submitLabel) submitLabel.textContent = 'Register supplier';

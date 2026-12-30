@@ -1,8 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { signIn } from './session.js';
 
 const screenshots = path.resolve(import.meta.dirname, '../../../docs/supplier-directory');
+
+let headers;
+test.beforeEach(async ({ page }) => { headers = await signIn(page); });
 
 for (const [name, viewport] of Object.entries({ desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 } })) {
   test(`${name}: supplier filters, rate, status, registration, and errors`, async ({ page }) => {
@@ -42,7 +46,7 @@ for (const [name, viewport] of Object.entries({ desktop: { width: 1440, height: 
     await expect(dialog.getByLabel('Currency')).toHaveValue('USD');
     await dialog.getByLabel('Meat', { exact: true }).check();
     await dialog.getByLabel('Rate per unit').fill('3.25');
-    await page.route('**/suppliers', (route) => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ detail: [{ loc: ['body', 'name'], msg: 'Supplier rejected by API' }] }) }));
+    await page.route('**/suppliers', (route) => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ detail: [{ field: 'name', message: 'Supplier rejected by API' }] }) }));
     await dialog.getByRole('button', { name: 'Register supplier' }).click();
     await expect(dialog.getByRole('alert')).toContainText('Supplier rejected by API');
     await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue(`Test supplier ${name}`);
@@ -52,12 +56,13 @@ for (const [name, viewport] of Object.entries({ desktop: { width: 1440, height: 
     const supplier = await (await created).json();
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('#supplier-rows')).toContainText(`Test supplier ${name}`);
-    await page.request.delete(`/suppliers/${supplier.id}`);
+    await page.request.delete(`/suppliers/${supplier.id}`, { headers });
     expect(errors).toEqual([]);
   });
 }
 
 test('Swagger shows the filtered supplier response', async ({ page }) => {
+  await page.route('**/suppliers?*', route => route.continue({ headers: { ...route.request().headers(), ...headers } }));
   await page.goto('/docs');
   const operation = page.locator('#operations-Suppliers-list_suppliers_suppliers_get');
   await operation.locator('.opblock-summary').click();
