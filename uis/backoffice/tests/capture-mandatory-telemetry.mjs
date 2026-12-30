@@ -9,7 +9,7 @@ globalThis.document = {
 };
 globalThis.location = {
   pathname: '/backoffice/inventory/products',
-  search: '?location_id=COL-01',
+  search: '',
 };
 Object.defineProperty(globalThis, 'navigator', {
   value: { sendBeacon: () => false },
@@ -30,38 +30,38 @@ telemetry.clearTelemetryQueue();
 const ingredient = {
   id: 1,
   sku: 'ING-BEEF-001',
-  category: 'carne',
+  category: 'meat',
   minimum_stock: 10,
 };
 
 producers.emitInboundOrderCreated({
   id: 1001,
-  location_id: 'COL-01',
+  location_id: 1,
   quantity: 10,
   unit_price: 4.5,
   supplier_id: 'supplier-capture-01',
 }, ingredient);
 
 producers.emitIngredientPriceVariance({
-  location_id: 'COL-01',
+  location_id: 1,
   expected_unit_price: 4.25,
   unit_price: 4.5,
 }, ingredient);
 
 producers.emitStockWasteRegistered({
-  location_id: 'COL-01',
+  location_id: 1,
   quantity: 2,
   unit_price: 4.25,
   waste_reason: 'expired',
 }, ingredient);
 
 producers.emitStockThresholdTriggered({
-  location_id: 'COL-01',
+  location_id: 1,
   quantity: 3,
 }, ingredient, 12, 9, 2.25);
 
 producers.emitDirectStockEditRejected(
-  'COL-01',
+  1,
   ingredient,
   5,
   'no_order_reference',
@@ -75,6 +75,10 @@ const events = await telemetry.flushTelemetryQueue(async (_endpoint, options) =>
 
 if (events.length !== 5) {
   throw new Error(`Expected 5 telemetry events, captured ${events.length}`);
+}
+
+if (events.some(event => event.properties.locationId !== 'COL-01' || event.properties.productCategory !== 'carne')) {
+  throw new Error('Telemetry must keep the location and category codes of the telemetry plan.');
 }
 
 console.log(JSON.stringify(events, null, 2));
