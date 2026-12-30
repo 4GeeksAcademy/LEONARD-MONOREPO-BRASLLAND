@@ -1,6 +1,7 @@
 import os
 import hashlib
 import html
+import json
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,7 @@ from uuid import uuid4
 import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.routing import APIRoute
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.hash import bcrypt
@@ -49,6 +51,29 @@ class Profile(ProfileFields):
     user_id: str
 
 
+class ProfileRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    name: str
+    phone: str
+    address: str
+
+
+class MessageRead(BaseModel):
+    message: str
+
+
+class RegisteredUserRead(BaseModel):
+    id: str
+    created_at: datetime
+
+
+class UserListItem(BaseModel):
+    id: str
+    email: EmailStr
+    role: Role
+    is_active: bool
+
+
 class UserRead(BaseModel):
     id: str
     email: EmailStr
@@ -71,6 +96,12 @@ class PasswordFields(BaseModel):
         if len(value.encode("utf-8")) > 72:
             raise ValueError("Password must not exceed 72 UTF-8 bytes.")
         return value
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: EmailStr
+    password: str = Field(min_length=1)
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -149,7 +180,7 @@ class ProfileUpdate(BaseModel):
 
 
 class CurrentUserRead(UserRead):
-    profile: Profile
+    profile: ProfileRead
 
 
 class Token(BaseModel):
@@ -293,23 +324,46 @@ def delete_user(database: TinyDB, user_id: str) -> None:
     database.table("profiles").remove(Query().user_id == user_id)
 
 
-@public_router.post("/users", response_model=UserRead, status_code=201, tags=["Users"])
+@public_router.post("/users", response_model=RegisteredUserRead, status_code=201, tags=["Users"])
 def register(payload: UserCreate, database: Database):
     return create_user(database, payload)
 
 
-@public_router.post(
+class LoginFormRoute(APIRoute):
+    def get_route_handler(self):
+        original_handler = super().get_route_handler()
+
+        async def handler(request: Request):
+            content_type = request.headers.get("content-type", "").split(";")[0].lower()
+            if content_type == "application/x-www-form-urlencoded":
+                form = await request.form()
+                body = json.dumps({
+                    "email": form.get("username", form.get("email")),
+                    "password": form.get("password"),
+                }).encode()
+                scope = dict(request.scope)
+                scope["headers"] = [
+                    (key, value) for key, value in scope["headers"]
+                    if key.lower() not in (b"content-type", b"content-length")
+                ] + [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
+
+                async def receive():
+                    return {"type": "http.request", "body": body, "more_body": False}
+
+                request = Request(scope, receive)
+            return await original_handler(request)
+
+        return handler
+
+
+login_router = APIRouter(route_class=LoginFormRoute)
+
+
+@login_router.post(
     "/auth/login", response_model=Token, tags=["Authentication"],
     openapi_extra={"requestBody": {
         "required": True,
         "content": {
-            "application/json": {"schema": {
-                "type": "object", "required": ["email", "password"],
-                "properties": {
-                    "email": {"type": "string", "format": "email"},
-                    "password": {"type": "string", "format": "password"},
-                },
-            }},
             "application/x-www-form-urlencoded": {"schema": {
                 "type": "object", "required": ["username", "password"],
                 "properties": {
@@ -320,21 +374,8 @@ def register(payload: UserCreate, database: Database):
         },
     }},
 )
-async def login(request: Request, database: Database):
-    content_type = request.headers.get("content-type", "").split(";")[0].lower()
-    if content_type == "application/json":
-        try:
-            payload = await request.json()
-        except ValueError as error:
-            raise HTTPException(422, "Invalid JSON.") from error
-        if not isinstance(payload, dict):
-            raise HTTPException(422, "Provide email and password.")
-        email, password = payload.get("email"), payload.get("password")
-    else:
-        form = await request.form()
-        email, password = form.get("username", form.get("email")), form.get("password")
-    if not isinstance(email, str) or not isinstance(password, str):
-        raise HTTPException(422, "Provide email and password.")
+async def login(payload: LoginRequest, request: Request, database: Database):
+    email, password = payload.email, payload.password
     record = database.table("users").get(Query().email == email.lower())
     valid_length = 0 < len(password.encode("utf-8")) <= 72
     if record is None or not valid_length or not bcrypt.verify(password, record["hashed_password"]):
@@ -349,6 +390,9 @@ async def login(request: Request, database: Database):
         request.app.state.jwt_secret, algorithm="HS256",
     )
     return Token(access_token=token)
+
+
+public_router.include_router(login_router)
 
 
 def deliver_password_reset_email(database: TinyDB, user_id: str, email: str, token: str) -> None:
@@ -389,7 +433,7 @@ def deliver_password_reset_email(database: TinyDB, user_id: str, email: str, tok
         logger.exception("Could not send a password reset email for user %s.", user_id)
 
 
-@auth_router.post("/forgot-password", status_code=200)
+@auth_router.post("/forgot-password", response_model=MessageRead, status_code=200)
 def forgot_password(
     payload: ForgotPasswordRequest,
     background_tasks: BackgroundTasks,
@@ -412,7 +456,7 @@ def forgot_password(
     return {"message": "If that address is registered, you'll receive a reset link shortly."}
 
 
-@auth_router.post("/reset-password", status_code=200)
+@auth_router.post("/reset-password", response_model=MessageRead, status_code=200)
 def reset_password(payload: ResetPasswordRequest, database: Database):
     token_id = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
     tokens = database.table("password_reset_tokens")
@@ -438,7 +482,7 @@ def reset_password(payload: ResetPasswordRequest, database: Database):
     return {"message": "Password has been reset."}
 
 
-@auth_router.post("/change-password", status_code=200)
+@auth_router.post("/change-password", response_model=MessageRead, status_code=200)
 def change_password(payload: ChangePasswordRequest, current: CurrentUser, database: Database):
     if not bcrypt.verify(payload.current_password, current.hashed_password):
         raise HTTPException(400, "Current password is incorrect.")
@@ -449,7 +493,7 @@ def change_password(payload: ChangePasswordRequest, current: CurrentUser, databa
     return {"message": "Password has been changed."}
 
 
-@users_router.get("", response_model=list[UserRead])
+@users_router.get("", response_model=list[UserListItem])
 def list_users(current: CurrentUser, database: Database):
     if current.role != Role.admin:
         raise HTTPException(403, "Only admins may list users.")
@@ -470,18 +514,18 @@ def edit_user(user_id: str, payload: UserUpdate, current: CurrentUser, database:
     return update_user(database, user_id, payload)
 
 
-@users_router.delete("/{user_id}", status_code=204)
+@users_router.delete("/{user_id}", status_code=204, response_model=None)
 def remove_user(user_id: str, current: CurrentUser, database: Database):
     require_owner_or_admin(current, user_id)
     delete_user(database, user_id)
 
 
-@profiles_router.get("/me", response_model=Profile)
+@profiles_router.get("/me", response_model=ProfileRead)
 def read_profile(current: CurrentUser, database: Database):
     return find_profile(database, current.id)
 
 
-@profiles_router.put("/me", response_model=Profile)
+@profiles_router.put("/me", response_model=ProfileRead)
 def edit_profile(payload: ProfileUpdate, current: CurrentUser, database: Database):
     find_profile(database, current.id)
     database.table("profiles").update(payload.model_dump(exclude_unset=True), Query().user_id == current.id)

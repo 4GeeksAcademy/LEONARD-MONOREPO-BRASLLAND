@@ -25,8 +25,14 @@ class IngredientCreate(BaseModel):
     minimum_stock: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)] = Decimal("10")
 
 
-class IngredientRead(IngredientCreate):
+class IngredientRead(BaseModel):
     id: int
+    name: str
+    sku: str
+    category: IngredientCategory
+    unit: str
+    country: Country
+    minimum_stock: float
     current_stock: float
     daysUntilStockout: float | None = None
 

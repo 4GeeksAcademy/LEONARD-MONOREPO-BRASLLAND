@@ -42,7 +42,13 @@ class TelemetryBatch(BaseModel):
     events: list[Any] = Field(max_length=100)
 
 
-@router.post("/events")
+class TelemetryReceipt(BaseModel):
+    received: int
+    stored: int
+    rejected: int
+
+
+@router.post("/events", response_model=TelemetryReceipt)
 def receive_events(batch: TelemetryBatch, session: Annotated[Session, Depends(get_db)]):
     rows = []
     for raw_event in batch.events:
@@ -72,6 +78,43 @@ def as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
+class ReportPeriod(BaseModel):
+    start: str = Field(serialization_alias="from", validation_alias="from")
+    end: str = Field(serialization_alias="to", validation_alias="to")
+
+
+class DailyEvents(BaseModel):
+    date: str
+    event_type: str
+    count: int
+
+
+class DailyErrorRate(BaseModel):
+    date: str
+    event_type: str
+    errors: int
+    total: int
+    error_rate: float
+
+
+class DailyLatency(BaseModel):
+    date: str
+    endpoint: str
+    requests: int
+    average_ms: float
+
+
+class ReportMetrics(BaseModel):
+    events_per_day: list[DailyEvents]
+    error_rate_by_type: list[DailyErrorRate]
+    api_latency_by_endpoint: list[DailyLatency]
+
+
+class TelemetryReport(BaseModel):
+    period: ReportPeriod
+    metrics: ReportMetrics
+
+
 def build_report(session: Session, start: datetime, end: datetime) -> dict[str, Any]:
     return {
         "period": {"from": start.isoformat(), "to": end.isoformat()},
@@ -79,7 +122,7 @@ def build_report(session: Session, start: datetime, end: datetime) -> dict[str, 
     }
 
 
-@report_router.get("/report")
+@report_router.get("/report", response_model=TelemetryReport)
 def telemetry_report(
     session: Annotated[Session, Depends(get_db)],
     start_date: datetime | None = None,

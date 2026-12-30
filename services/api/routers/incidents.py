@@ -12,8 +12,8 @@ from shared.incidents import (
 from services.api.cache import TTLCache
 from services.api.database import get_database
 from services.api.models import (
-    Incident, IncidentBranch, IncidentCreate, IncidentOrigin, IncidentCategory,
-    IncidentStatus, IncidentStatusUpdate,
+    Incident, IncidentBranch, IncidentCategory, IncidentCreate, IncidentListItem, IncidentOrigin,
+    IncidentStatus, IncidentStatusUpdate, IncidentSummary,
 )
 
 
@@ -50,7 +50,7 @@ def create_incident(payload: IncidentCreate, database: Database):
     return find_incident(database, incident_id)
 
 
-@router.get("", response_model=list[Incident])
+@router.get("", response_model=list[IncidentListItem])
 def list_incidents(
     database: Database,
     status: IncidentStatus | None = None,
@@ -83,7 +83,7 @@ def build_summary(database: TinyDB) -> dict:
     return summary
 
 
-@router.get("/summary")
+@router.get("/summary", response_model=IncidentSummary)
 def incident_summary(database: Database):
     return summary_cache.get_or_set("summary", lambda: build_summary(database))
 

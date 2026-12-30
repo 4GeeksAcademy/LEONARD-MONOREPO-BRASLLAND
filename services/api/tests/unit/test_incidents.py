@@ -115,7 +115,8 @@ def test_seed_matches_the_briefing_and_is_idempotent(client, capsys):
     incidents = client.get("/api/incidents").json()
     assert len(incidents) == 96
     assert all(len(incident["title"]) <= 120 and "source_incident_id" not in incident for incident in incidents)
-    assert all(incident["created_at"] == incident["updated_at"] for incident in incidents)
+    saved = client.get(f"/api/incidents/{incidents[0]['id']}").json()
+    assert saved["created_at"] == saved["updated_at"] == incidents[0]["created_at"]
 
 
 def test_seed_translates_incidents_saved_with_the_old_codes(client):
