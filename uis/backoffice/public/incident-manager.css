@@ -36,3 +36,5 @@ select, textarea { font: inherit; color: var(--ink); }
 @media (max-width: 900px) { .summary-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 22px; } }
 @media (max-width: 700px) { .incident-form-grid { grid-template-columns: minmax(0, 1fr); } .incident-filters { grid-template-columns: minmax(0, 1fr); gap: 11px; } .summary-groups { gap: 20px; } .page-heading { align-items: flex-start; } }
 @media (max-width: 440px) { .summary-groups { grid-template-columns: minmax(0, 1fr); } .form-actions { align-items: flex-end; flex-direction: column; } .form-actions .button { width: 100%; } }
+.sidebar #logout { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
