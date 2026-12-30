@@ -244,20 +244,6 @@ def write_pipeline_eval_snapshot_subflow(target_week_start: date, rows: list[dic
     return write_pipeline_eval_snapshot.submit(target_week_start, rows, return_state=True).result(raise_on_failure=True)
 
 
-def _state_failed(state):
-    try:
-        return state.is_failed()
-    except AttributeError:
-        return False
-
-
-def _state_result(state):
-    try:
-        return state.result(raise_on_failure=False)
-    except AttributeError:
-        return state.result()
-
-
 @flow(name='weekly_business_performance')
 def weekly_business_performance(target_week_start: date | None = None) -> dict[str, Any]:
     if target_week_start is None:
@@ -289,13 +275,10 @@ def weekly_business_performance(target_week_start: date | None = None) -> dict[s
             finish_pipeline_run(run_id, len(extracted_rows), 'FAILED', captured_errors)
             return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'FAILED', 'captured_errors': captured_errors, 'extracted_records': len(extracted_rows), 'rows_written': 0, 'optional_snapshot': 'not_run'}
 
-        optional_snapshot = 'completed'
-        optional_error = None
-        try:
-            write_pipeline_eval_snapshot_subflow(target_week_start, transformed_rows)
-        except Exception as error:
-            optional_snapshot = 'failed_non_critical'
-            optional_error = str(error)
+        # The snapshot is optional: its state is inspected instead of letting its error stop the run.
+        snapshot = write_pipeline_eval_snapshot_subflow(target_week_start, transformed_rows, return_state=True)
+        optional_snapshot = 'failed_non_critical' if snapshot.is_failed() else 'completed'
+        optional_error = str(snapshot.result(raise_on_failure=False)) if snapshot.is_failed() else None
 
         finish_pipeline_run(run_id, len(extracted_rows), 'COMPLETED', optional_error)
         return {'run_id': run_id, 'week_start': target_week_start.isoformat(), 'status': 'COMPLETED', 'captured_errors': optional_error, 'extracted_records': len(extracted_rows), 'rows_written': written, 'optional_snapshot': optional_snapshot}
@@ -308,3 +291,5 @@ def weekly_business_performance(target_week_start: date | None = None) -> dict[s
 if __name__ == '__main__':
     result = weekly_business_performance()
     print(result)
+    # A failed run must be visible to cron and to the nightly job, which read the exit code.
+    sys.exit(0 if result['status'] == 'COMPLETED' else 1)

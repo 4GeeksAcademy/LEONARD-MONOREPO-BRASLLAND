@@ -2,7 +2,7 @@
 
 ## Overview
 
-This directory contains Brasaland's telemetry strategy for the inventory management system. The plan defines **34 distinct events** across **7 categories**, with **five mandatory** events and the remainder explicitly self-identified.
+This directory contains Brasaland's telemetry strategy for the inventory management system. The plan defines **34 distinct events** across **7 categories**, with **six mandatory** events and the remainder explicitly self-identified.
 
 **Current Status:** ✅ Design Phase Complete; frontend capture and the validation-only receiver are implemented. Persistence remains for Phase 3.
 
@@ -22,9 +22,9 @@ Current backoffice instrumentation covers session start/login success and expiry
 
 ### 1. **telemetry-plan.md** (Primary Design Document)
 - **9 sections** covering strategy, catalogue, envelope design, delivery strategy, and implementation
-- Identifies **34 events**: 5 mandatory + 29 self-identified opportunities
+- Identifies **34 events**: 6 mandatory + 28 self-identified opportunities
 - Hypothesis-driven: each event completes the sentence "We capture X because we need to know Y, which allows us to make decision Z"
-- **Stream vs. Batch classification**: 7 stream events (real-time), 24 batch events (periodic aggregation)
+- **Stream vs. Batch classification**: 7 stream events (real-time), 26 batch events and one that uses both (periodic aggregation)
 - **Privacy/PII strategies**: documents how sensitive data is handled (hashing, aggregation, exclusion, redaction)
 - **Implementation checklist**: ready for developer handoff
 
@@ -55,15 +55,16 @@ The schema and primary plan contain the full 34-event inventory. This guide high
 
 ## 🎯 Mandatory Events
 
-These five events are mandatory. Event names and payload requirements are defined by `event-schemas.json`; the implementation status is explicit so a contract is not confused with an already-operational producer:
+These six events are mandatory. Event names and payload requirements are defined by `event-schemas.json`; the implementation status is explicit so a contract is not confused with an already-operational producer:
 
 | Event | Category | Hypothesis | Decision |
 |-------|----------|-----------|----------|
 | `inbound_order_created` | inventory_operations | Record a received ingredient delivery with actual supplier and price | Procurement tracks supplier performance and costs |
+| `outbound_order_created` | inventory_operations | Record the consumption of an ingredient | Felipe adjusts the order suggestion |
 | `stock_threshold_triggered` | inventory_operations | Stock crosses configured minimum with a valid estimate | Procurement places emergency orders |
 | `direct_stock_edit_rejected` | inventory_operations_security | A genuine direct-edit attempt is rejected | Security/compliance confirms constraint enforcement |
 | `stock_waste_registered` | inventory_operations | Record waste reason and cost | Operations reduces expiry, process errors, or loss |
-| `ingredient_price_variance_detected` | inventory_operations | Compare actual price with same-location prior price | Procurement investigates price changes |
+| `ingredient_price_variance_detected` | inventory_operations | The price differs by more than 10% from the previous one for that product and supplier | Procurement investigates price changes |
 
 Inbound, waste, and price-variance events are emitted only when actual required input exists. The API calculates a 30-day consumption estimate and exposes a configurable per-product `minimum_stock` threshold (default: 10). `stock_threshold_triggered` is emitted after an outbound exit when stock crosses below that threshold. The inventory view also provides a direct-edit attempt guard; rejected attempts emit `direct_stock_edit_rejected` without changing stock.
 
@@ -77,7 +78,7 @@ Inbound, waste, and price-variance events are emitted only when actual required 
 Core business events tracking stock movements, orders, thresholds, and validations.
 
 - `inbound_order_created` → `inbound_order_received`
-- `outbound_order_created` → `outbound_order_allocated` → `outbound_order_fulfilled` or `outbound_order_cancelled`
+- `outbound_order_created` (mandatory) → `outbound_order_allocated` → `outbound_order_fulfilled` or `outbound_order_cancelled`
 - `stock_threshold_triggered` (mandatory)
 - `stock_waste_registered` (mandatory)
 - `ingredient_price_variance_detected` (mandatory)
@@ -216,7 +217,7 @@ Processed in **periodic batches** (hourly/daily); suitable for:
 - Non-urgent operational data
 
 **Examples:**
-- `outbound_order_created` → hourly batch (daily sales per location)
+- `outbound_order_created` (mandatory) → hourly batch (daily sales per location)
 - `api_request_completed` → hourly percentile aggregation (p50/p95/p99)
 - `inventory_reconciliation_completed` → daily reporting (accuracy trending)
 
@@ -342,7 +343,7 @@ async def create_inbound_order(order: InboundOrderRequest, request: Request):
 ### Validation Checklist Before Deployment
 
 - [ ] All 34 events implemented
-- [ ] All five mandatory events emit correctly
+- [ ] All six mandatory events emit correctly
 - [ ] All properties match allowlist (no extra keys)
 - [ ] No PII/sensitive data outside sanitization strategy
 - [ ] Stream events (7 total) emit to message queue with <1s latency
@@ -556,7 +557,7 @@ A: Never emit PII without hashing. Hashing strategy in `sensitive_data_strategy`
 ## 📈 Success Metrics (Month 1)
 
 - [ ] All 34 events successfully emitted in production
-- [ ] 100% of mandatory events (5) have >99.9% emission rate
+- [ ] 100% of mandatory events (6) have >99.9% emission rate
 - [ ] Stream events <1s latency measured end-to-end
 - [ ] Zero PII/sensitive data in analytics pipeline (compliance audit)
 - [ ] Operations answers at least 3 questions from mandatory metrics

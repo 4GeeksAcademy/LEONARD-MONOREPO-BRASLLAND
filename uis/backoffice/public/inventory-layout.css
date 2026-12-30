@@ -16,8 +16,8 @@
 .inventory-badge.exit { background: #e7effa; color: #245a8b; }
 .row-actions { display: flex; gap: 8px; }
 .row-actions a { text-decoration: none; }
-.inventory-table td { overflow-wrap: anywhere; }
-.inventory-table .user-uuid { min-width: 160px; max-width: 230px; font-size: 11px; }
+.inventory-table td { overflow-wrap: break-word; }
+.inventory-table .user-uuid { overflow-wrap: anywhere; min-width: 160px; max-width: 230px; font-size: 11px; }
 .sidebar #logout { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; }
 #page-status { color: var(--muted); font-size: 12px; }
 #location-field label { max-width: 340px; }
@@ -27,3 +27,8 @@
   .inventory-table { min-width: 760px; }
   .topbar { flex-wrap: wrap; height: auto; min-height: 69px; padding-block: 12px; }
 }
+.period-form { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin-bottom: 20px; }
+.period-form label { display: grid; gap: 6px; font-size: 13px; }
+.period-form input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.report-section { margin-top: 32px; }
+.report-section p { color: var(--muted); font-size: 13px; }

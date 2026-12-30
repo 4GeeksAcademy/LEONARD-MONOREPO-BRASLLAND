@@ -30,6 +30,7 @@ services:
       additional_contexts:
         packages: ./packages
         shared: ./shared
+        telemetry: ./docs/telemetry
     env_file:
       - .env
     environment:
@@ -41,6 +42,7 @@ services:
       - ./services:/workspace/services
       - ./packages:/workspace/packages
       - ./shared:/workspace/shared
+      - ./docs/telemetry:/workspace/docs/telemetry:ro
       - ./data:/workspace/data
       - ./uis/backoffice/public:/workspace/uis/backoffice/public:ro
     networks:
@@ -50,6 +52,9 @@ services:
     image: python:3.12-slim
     env_file:
       - .env
+    environment:
+      # Outside the mounted folder, so it does not replace the .venv of the host.
+      UV_PROJECT_ENVIRONMENT: /opt/venv
     working_dir: /workspace
     volumes:
       - .:/workspace
@@ -57,9 +62,11 @@ services:
       - /bin/sh
       - -lc
       - |
+        set -e
         apt-get update >/dev/null
         apt-get install -y --no-install-recommends cron >/dev/null
         pip install --no-cache-dir uv >/dev/null
+        uv sync --locked --no-dev
         cp /workspace/cron/nightly-export.cron /etc/cron.d/nightly-export
         chmod 0644 /etc/cron.d/nightly-export
         cron -f

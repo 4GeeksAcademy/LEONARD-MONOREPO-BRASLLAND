@@ -1,83 +1,96 @@
-const period = document.getElementById('reporting-period');
-const status = document.getElementById('reporting-status');
-const errorBox = document.getElementById('reporting-error');
-const content = document.getElementById('reporting-content');
+import '@fontsource/dm-sans/latin-400.css';
+import '@fontsource/dm-sans/latin-500.css';
+import '@fontsource/dm-sans/latin-600.css';
+import '@fontsource/space-grotesk/latin-600.css';
+import { createIcons, Flame, MapPin } from 'lucide';
+import { requireSession, sessionFetch } from './auth.js';
 
-function formatWeek(isoDate) {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return 'This week';
-  return `Week of Monday ${new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(date)}`;
+const DAY = 24 * 60 * 60 * 1000;
+const element = identifier => document.getElementById(identifier);
+const longDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+// Each country is a separate table because pesos and dollars are never added together.
+const COUNTRIES = [
+  { code: 'CO', name: 'Colombia', currency: 'COP' },
+  { code: 'US', name: 'Florida', currency: 'USD' },
+];
+const HEADINGS = [
+  'Location', 'Purchase Cost per Location', 'Waste Cost per Location', 'Waste Ratio', 'Stockout Frequency', 'Price Alert Frequency',
+];
+
+const times = count => `${count} ${count === 1 ? 'time' : 'times'}`;
+
+function wasteRatio(location) {
+  // The pipeline stores 0 when nothing was purchased, which would read as "no waste".
+  if (location.total_purchase_cost === 0 && location.total_waste_cost > 0) return 'No purchases';
+  return `${(location.waste_ratio * 100).toFixed(1)}%`;
 }
 
-function formatMoney(value, currency) {
-  const number = Number(value);
-  return `${currency === 'COP' ? 'COP' : 'USD'} ${Number.isFinite(number) ? number.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0'}`;
-}
+function countrySection({ code, name, currency }, locations) {
+  const money = new Intl.NumberFormat('en-US', { maximumFractionDigits: currency === 'COP' ? 0 : 2 });
+  const section = document.createElement('section');
+  section.className = 'report-section';
+  const title = document.createElement('h2');
+  title.textContent = `${name} (amounts in ${currency})`;
+  section.append(title);
 
-function renderCurrency(currency, locations) {
-  const table = document.getElementById(currency === 'COP' ? 'cop-location-table' : 'usd-location-table');
-  const summary = document.getElementById(currency === 'COP' ? 'cop-kpi-summary' : 'usd-kpi-summary');
-
-  const rows = locations.map(location => `
-    <tr>
-      <td>${location.location_id}</td>
-      <td>${formatMoney(location.total_purchase_cost, currency)}</td>
-      <td>${formatMoney(location.total_waste_cost, currency)}</td>
-      <td>${(Number(location.waste_ratio) * 100).toFixed(2)}%</td>
-      <td>${location.stockout_events_count}</td>
-      <td>${location.price_alert_events_count}</td>
-    </tr>
-  `).join('');
-
-  if (locations.length === 0) {
-    table.innerHTML = `<p>No ${currency} locations are available for this reporting week.</p>`;
-  } else {
-  table.innerHTML = `
-    <table>
-      <thead><tr>
-        <th>Location</th><th>Purchase Cost per Location</th><th>Waste Cost per Location</th>
-        <th>Waste Ratio</th><th>Stockout Frequency</th><th>Price Alert Frequency</th>
-      </tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-  `;
+  const own = locations.filter(location => location.country === code);
+  if (!own.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No activity was recorded this week.';
+    section.append(empty);
+    return section;
   }
-
-  const purchase = locations.reduce((sum, row) => sum + Number(row.total_purchase_cost), 0);
-  const waste = locations.reduce((sum, row) => sum + Number(row.total_waste_cost), 0);
-  summary.innerHTML = `
-    <p><strong>Purchase Cost per Location:</strong> ${formatMoney(purchase, currency)} across ${locations.length} locations</p>
-    <p><strong>Waste Cost per Location:</strong> ${formatMoney(waste, currency)} across ${locations.length} locations</p>
-  `;
+  const table = document.createElement('table');
+  table.className = 'supplier-table';
+  const head = table.createTHead().insertRow();
+  for (const text of HEADINGS) {
+    const heading = document.createElement('th');
+    heading.scope = 'col';
+    heading.textContent = text;
+    head.append(heading);
+  }
+  const body = table.createTBody();
+  for (const location of own) {
+    const row = body.insertRow();
+    for (const value of [
+      location.location_id,
+      `${currency} ${money.format(location.total_purchase_cost)}`,
+      `${currency} ${money.format(location.total_waste_cost)}`,
+      wasteRatio(location),
+      times(location.stockout_events_count),
+      times(location.price_alert_events_count),
+    ]) row.insertCell().textContent = value;
+  }
+  const scroll = document.createElement('div');
+  scroll.className = 'directory-scroll';
+  scroll.append(table);
+  section.append(scroll);
+  return section;
 }
 
-async function loadReporting() {
-  status.textContent = 'Loading weekly reporting data...';
-  errorBox.hidden = true;
-  content.hidden = true;
+async function loadReport() {
   try {
-    const response = await fetch('/api/backend/reporting/weekly-location-performance', { cache: 'no-store' });
+    const response = await sessionFetch('/api/backend/reporting/weekly-location-performance');
     if (!response.ok) throw new Error('The weekly report is temporarily unavailable. Please try again shortly.');
     const report = await response.json();
-    period.textContent = formatWeek(report.week_start);
-    status.textContent = 'Weekly report loaded.';
-
-    const cop = report.locations.filter(location => location.currency === 'COP');
-    const usd = report.locations.filter(location => location.currency === 'USD');
-    renderCurrency('COP', cop);
-    renderCurrency('USD', usd);
-    content.hidden = false;
+    element('reporting-status').textContent = '';
+    if (!report.locations.length) {
+      element('reporting-period').textContent = 'No weekly report has been produced yet.';
+      return;
+    }
+    const monday = Date.parse(report.week_start);
+    element('reporting-period').textContent = `Monday ${longDate.format(monday)} to Sunday ${longDate.format(monday + 6 * DAY)}`;
+    element('reporting-content').replaceChildren(...COUNTRIES.map(country => countrySection(country, report.locations)));
+    element('reporting-content').hidden = false;
   } catch (error) {
-    period.textContent = 'Weekly report unavailable';
-    status.textContent = '';
-    errorBox.textContent = error instanceof Error ? error.message : 'The weekly report is temporarily unavailable. Please try again shortly.';
-    errorBox.hidden = false;
+    element('reporting-status').textContent = '';
+    element('reporting-error').textContent = error.message;
+    element('reporting-error').hidden = false;
   }
 }
 
-loadReporting();
+if (await requireSession()) {
+  createIcons({ icons: { Flame, MapPin } });
+  await loadReport();
+}

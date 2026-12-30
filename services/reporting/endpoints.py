@@ -1,10 +1,9 @@
 from datetime import date
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from sqlmodel import create_engine, text
 
 from data.pipelines.pipeline import weekly_business_performance
-from services.api.app.database import get_db
 from services.reporting.models import (
     PipelineRunLatestResponse,
     PipelineRunTriggerResponse,
@@ -53,17 +52,13 @@ def latest_pipeline_run():
     engine = open_reporting_engine()
     with engine.connect() as connection:
         row = connection.execute(text("""
-            select run_id, started_at, ended_at, records_processed, status, captured_errors
+            select run_id::text as run_id, started_at, ended_at, records_processed, status, captured_errors
             from reporting.pipeline_runs
             order by started_at desc
             limit 1
         """)).mappings().first()
     if row is None:
-        return {
-            'run_id': '', 'started_at': '1970-01-01T00:00:00Z',
-            'ended_at': None, 'records_processed': 0,
-            'status': 'FAILED', 'captured_errors': 'No pipeline run has been recorded.',
-        }
+        raise HTTPException(404, 'No pipeline run has been recorded.')
     return dict(row)
 
 

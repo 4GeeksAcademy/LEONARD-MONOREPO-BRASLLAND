@@ -14,7 +14,7 @@ brasaland-api = { path = "services/api", editable = true }
 dev = ["pytest>=8,<10", "pytest-cov>=6,<8", "httpx==0.28.1"]
 
 [tool.pytest.ini_options]
-testpaths = ["services/api/tests/unit"]
+testpaths = ["services/api/tests/unit", "tests"]
 pythonpath = [".", "packages"]
 
 [tool.coverage.run]

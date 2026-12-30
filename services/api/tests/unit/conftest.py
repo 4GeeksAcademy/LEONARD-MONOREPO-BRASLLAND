@@ -6,6 +6,15 @@ from tinydb import TinyDB
 from tinydb.storages import MemoryStorage
 
 from services.api import auth
+from services.api.routers.incidents import summary_cache
+from services.api.routers.inventory import products_cache
+
+
+@pytest.fixture(autouse=True)
+def empty_caches():
+    # The caches live as long as the process, so without this a test would read the data of another.
+    summary_cache.clear()
+    products_cache.clear()
 
 
 @pytest.fixture

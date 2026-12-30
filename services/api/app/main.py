@@ -1,4 +1,5 @@
 import io
+import logging
 import os
 import sys
 import threading
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "packages"))
 
 from incident_analysis import AnalysisError, RULES, analyze_csv, results_csv
+from shared.incidents import INCIDENT_FIELD_MESSAGES
 from services.api.auth import (
     CurrentUser, auth_router, configure_auth, open_auth_database, profiles_router,
     public_router, require_authentication, users_router,
@@ -25,7 +27,7 @@ from services.api.database import open_database
 from services.api.routers.suppliers import router as suppliers_router
 from services.api.routers.incidents import router as incidents_router
 from services.api.routers.inventory import router as inventory_router
-from services.api.routers.telemetry import router as telemetry_router
+from services.api.routers.telemetry import report_router, router as telemetry_router
 from services.reporting.endpoints import router as reporting_router
 from services.api.app.database import engine
 from services.api.app import models as inventory_models
@@ -33,6 +35,13 @@ from sqlmodel import SQLModel
 from services.api.seed import seed_database
 
 
+timing_logger = logging.getLogger("api.timing")
+if not timing_logger.handlers:
+    timing_handler = logging.StreamHandler()
+    timing_handler.setFormatter(logging.Formatter("%(message)s"))
+    timing_logger.addHandler(timing_handler)
+    timing_logger.setLevel(logging.INFO)
+    timing_logger.propagate = False
 MAX_UPLOAD_BYTES = 256 * 1024 * 1024
 SESSION_TTL = 3600
 MAX_SESSIONS = 128
@@ -86,6 +95,16 @@ app = FastAPI(
     dependencies=[Depends(require_authentication)],
 )
 app.add_middleware(UploadLimitMiddleware)
+
+
+@app.middleware("http")
+async def timing_middleware(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    duration = (time.perf_counter() - start) * 1000
+    timing_logger.info("%s %s -> %s | %.1fms", request.method, request.url.path, response.status_code, duration)
+    return response
+
 app.include_router(public_router)
 app.include_router(auth_router)
 app.include_router(users_router)
@@ -93,6 +112,7 @@ app.include_router(profiles_router)
 app.include_router(suppliers_router)
 app.include_router(incidents_router)
 app.include_router(inventory_router)
+app.include_router(report_router)
 app.include_router(reporting_router)
 telemetry_app = FastAPI(title="Brasaland Telemetry Receiver")
 telemetry_app.include_router(telemetry_router)
@@ -101,14 +121,15 @@ app.mount("/telemetry", telemetry_app)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, error: RequestValidationError):
-    fields = [
-        {
-            "field": ".".join(str(part) for part in issue["loc"][1:]) or "request",
-            "message": issue["msg"],
-        }
-        for issue in error.errors()
-    ]
-    return JSONResponse(status_code=422, content={"detail": fields})
+    # The incident manager answers 400 with its own wording; the rest of the API keeps 422.
+    is_incident = request.url.path.startswith("/api/incidents") and request.url.path != "/api/incidents/analyze"
+    messages = INCIDENT_FIELD_MESSAGES if is_incident else {}
+    fields = []
+    for issue in error.errors():
+        field = ".".join(str(part) for part in issue["loc"][1:]) or "request"
+        message = issue["msg"] if issue["type"] == "extra_forbidden" else messages.get(field, issue["msg"])
+        fields.append({"field": field, "message": message})
+    return JSONResponse(status_code=400 if is_incident else 422, content={"detail": fields})
 
 
 @app.exception_handler(Exception)

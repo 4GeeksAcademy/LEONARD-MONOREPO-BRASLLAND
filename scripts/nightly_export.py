@@ -1,8 +1,16 @@
+"""Nightly job: export the telemetry of one day to CSV and run the business pipeline.
+
+It exports yesterday (UTC), or the date in TARGET_DATE. See docs/nightly-export.md.
+"""
+
 import csv
+import json
 import logging
 import os
+import signal
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 
@@ -15,10 +23,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from services.job_runner import (  # noqa: E402
+    claim_processing,
     create_run,
     has_completed_for_date,
-    claim_processing,
-    claim_processing,
     has_processing_lock,
     update_run_status,
 )
@@ -85,85 +92,74 @@ def export_telemetry_csv(target_date: date) -> tuple[Path, int]:
         """), {'start': start, 'end': end}).mappings().all()
 
     fieldnames = ['id', 'timestamp', 'service', 'event_type', 'level', 'value', 'message', 'tags']
-    with csv_path.open('w', newline='', encoding='utf-8') as destination:
+    # Written aside and renamed at the end, so an interrupted export is never taken for a finished one.
+    partial_path = csv_path.with_suffix('.csv.partial')
+    with partial_path.open('w', newline='', encoding='utf-8') as destination:
         writer = csv.DictWriter(destination, fieldnames=fieldnames)
         writer.writeheader()
         for row in rows:
             output = dict(row)
             if isinstance(output.get('tags'), (dict, list)):
-                import json
                 output['tags'] = json.dumps(output['tags'], sort_keys=True)
             writer.writerow(output)
+    partial_path.replace(csv_path)
     return csv_path, len(rows)
+
+
+def run_pipeline() -> None:
+    """Run the pipeline in its own process, so that its failures cannot damage this one."""
+    command = os.environ.get('PIPELINE_COMMAND')
+    result = subprocess.run(
+        shlex.split(command) if command else [sys.executable, 'data/pipelines/pipeline.py'],
+        cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+        details = (result.stderr.strip() or result.stdout.strip())[-2000:]
+        raise RuntimeError(f'Pipeline exited with code {result.returncode}: {details}')
+
+
+class JobStopped(Exception):
+    """The process was asked to stop. Not InterruptedError: subprocess ignores that one and keeps waiting."""
+
+
+def stop(signal_number, frame):
+    # Turns a stop request into an exception, so the run is marked as failed and not left as processing.
+    raise JobStopped(f'Stopped by signal {signal_number}')
 
 
 def main() -> int:
     logger = configure_logging()
+
+    def log(level: int, status: str, message: str, *values) -> None:
+        logger.log(level, message, *values, extra={'job_name': JOB_NAME, 'status': status})
+
+    signal.signal(signal.SIGTERM, stop)
     run_id = None
-    target_date = resolve_target_date()
-
-    extra = {'job_name': JOB_NAME, 'status': 'starting'}
-
     try:
+        target_date = resolve_target_date()
         if has_processing_lock(JOB_NAME):
-            extra['status'] = 'cancelled'
-            logger.info('Another nightly_export instance is already processing', extra=extra)
+            log(logging.INFO, 'cancelled', 'Another run is already processing')
             return 0
-
         if has_completed_for_date(JOB_NAME, target_date):
-            extra['status'] = 'skipped_duplicate'
-            logger.info('Nightly export skipped as duplicate', extra=extra)
+            log(logging.INFO, 'skipped_duplicate', '%s was already exported', target_date)
             return 0
 
-        run_id = create_run(JOB_NAME, target_date)
-        claimed_run_id = claim_processing(JOB_NAME, target_date)
-        if claimed_run_id is None:
-            extra['status'] = 'cancelled'
-            logger.info('Another nightly_export instance is already processing', extra=extra)
+        create_run(JOB_NAME, target_date)
+        run_id = claim_processing(JOB_NAME, target_date)
+        if run_id is None:
+            log(logging.INFO, 'cancelled', 'Another run is already processing')
             return 0
-        run_id = claimed_run_id
-        extra['status'] = 'processing'
-        logger.info('Nightly export started', extra=extra)
-
+        log(logging.INFO, 'processing', 'Exporting %s', target_date)
         csv_path, row_count = export_telemetry_csv(target_date)
-
-        pipeline_command = os.environ.get('PIPELINE_COMMAND')
-        if pipeline_command:
-            command = pipeline_command
-        else:
-            command = f'{sys.executable} data/pipelines/pipeline.py'
-        result = subprocess.run(
-            command,
-            cwd=ROOT,
-            shell=True,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            error_message = result.stderr.strip() or f'Pipeline subprocess exited {result.returncode}'
-            raise RuntimeError(error_message)
-
+        run_pipeline()
         update_run_status(run_id, 'completed')
-        extra['status'] = 'completed'
-        logger.info(
-            'Nightly export finished; csv=%s rows=%d',
-            csv_path,
-            row_count,
-            extra=extra,
-        )
+        log(logging.INFO, 'completed', 'csv=%s rows=%d', csv_path.relative_to(ROOT), row_count)
         return 0
-    except Exception as error:
+    except BaseException as error:
+        log(logging.ERROR, 'failed', '%s: %s', type(error).__name__, error)
         if run_id is not None:
-            update_run_status(run_id, 'failed', str(error))
-        extra['status'] = 'failed'
-        logger.error('Nightly export failed: %s', error, extra=extra)
-        return 1
-    finally:
-        if run_id is not None:
-            state = __import__('services.job_runner', fromlist=['get_run_state']).get_run_state(JOB_NAME, target_date)
-            if state and state['status'] == 'processing':
-                update_run_status(run_id, 'failed', 'Process interrupted before terminal status')
+            update_run_status(run_id, 'failed', f'{type(error).__name__}: {error}')
+        raise
 
 
 if __name__ == '__main__':

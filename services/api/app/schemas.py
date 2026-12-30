@@ -5,15 +5,12 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-IngredientCategory = Literal[
-    "carne", "verduras_y_hortalizas", "salsas_y_condimentos", "bebidas",
-    "packaging", "productos_limpieza", "lacteos", "carbon_y_combustible",
-]
-LocationId = Literal[
-    "COL-01", "COL-02", "COL-03", "COL-04", "COL-05",
-    "COL-06", "COL-07", "COL-08", "COL-09", "COL-10",
-    "FLA-01", "FLA-02", "FLA-03", "FLA-04",
-]
+IngredientCategory = Literal["meat", "produce", "sauce", "beverage", "packaging", "cleaning"]
+Country = Literal["CO", "US"]
+ExitReason = Literal["consumption", "waste"]
+WasteReason = Literal["expired", "kitchen_error", "theft_suspected"]
+# Locations 1 to 14 are managed outside this database, so they are not a foreign key.
+LocationId = Annotated[int, Field(ge=1, le=14)]
 Quantity = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)]
 
 
@@ -23,7 +20,8 @@ class IngredientCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     sku: str = Field(min_length=1, max_length=64)
     category: IngredientCategory
-    unit: str = Field(min_length=1, max_length=24)
+    unit: Literal["kg", "litre", "unit"]
+    country: Country
     minimum_stock: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)] = Decimal("10")
 
 
@@ -34,23 +32,30 @@ class IngredientRead(IngredientCreate):
 
 
 class IngredientEntryCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     ingredient_id: int = Field(gt=0)
-    location_id: LocationId
     quantity: Quantity
-    unit_price: Annotated[Decimal | None, Field(gt=0, max_digits=14, decimal_places=3)] = None
+    supplier_name: str = Field(min_length=1, max_length=120)
+    location_id: LocationId
+    unit_price: Quantity | None = None
     supplier_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
-class IngredientExitCreate(IngredientEntryCreate):
-    unit_price: Annotated[Decimal | None, Field(gt=0, max_digits=14, decimal_places=3)] = None
-    waste_reason: Literal["expired", "kitchen error", "theft"] | None = None
+class IngredientExitCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ingredient_id: int = Field(gt=0)
+    quantity: Quantity
+    reason: ExitReason
+    location_id: LocationId
+    unit_price: Quantity | None = None
+    waste_reason: WasteReason | None = None
 
     @model_validator(mode="after")
-    def require_price_for_waste(self):
-        if self.waste_reason is not None and self.unit_price is None:
-            raise ValueError("A unit price is required when an exit is classified as waste.")
+    def waste_reason_needs_waste(self):
+        if self.waste_reason is not None and self.reason != "waste":
+            raise ValueError("waste_reason is only accepted when reason is waste.")
         return self
 
 
@@ -69,17 +74,26 @@ class DirectStockEditRead(BaseModel):
 class IngredientEntryRead(BaseModel):
     id: int
     ingredient_id: int
-    location_id: LocationId
     quantity: float
-    unit_price: float | None = None
+    supplier_name: str
+    location_id: int
     created_at: datetime
+    user_uuid: str
+    unit_price: float | None = None
     expected_unit_price: float | None = None
     supplier_id: str | None = None
+
+
+class IngredientExitRead(BaseModel):
+    id: int
+    ingredient_id: int
+    quantity: float
+    reason: ExitReason
+    location_id: int
+    created_at: datetime
     user_uuid: str
-
-
-class IngredientExitRead(IngredientEntryRead):
-    waste_reason: Literal["expired", "kitchen error", "theft"] | None = None
+    unit_price: float | None = None
+    waste_reason: WasteReason | None = None
 
 
 class IngredientOrderRead(BaseModel):
@@ -88,11 +102,14 @@ class IngredientOrderRead(BaseModel):
     ingredient_id: int
     ingredient_name: str
     ingredient_sku: str
-    location_id: LocationId
+    ingredient_unit: str
+    country: Country
     quantity: float
-    unit_price: float | None = None
-    expected_unit_price: float | None = None
-    supplier_id: str | None = None
-    waste_reason: Literal["expired", "kitchen error", "theft"] | None = None
+    location_id: int
     created_at: datetime
     user_uuid: str
+    supplier_name: str | None = None
+    supplier_id: str | None = None
+    reason: ExitReason | None = None
+    waste_reason: WasteReason | None = None
+    unit_price: float | None = None

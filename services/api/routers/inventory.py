@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated
@@ -12,33 +11,39 @@ from sqlmodel import Session, select
 from services.api.app.database import get_db
 from services.api.app.models import Ingredient, IngredientEntry, IngredientExit
 from services.api.app.schemas import (
-    DirectStockEditCreate, DirectStockEditRead, IngredientCreate, IngredientEntryCreate,
+    Country, DirectStockEditCreate, DirectStockEditRead, IngredientCreate, IngredientEntryCreate,
     IngredientEntryRead, IngredientExitCreate, IngredientExitRead, IngredientOrderRead,
     IngredientRead, LocationId,
 )
 from services.api.auth import CurrentUser
+from services.api.cache import TTLCache
 
 
 router = APIRouter(prefix="/inventory", tags=["Inventory"])
+# Shared by all users: it holds no personal data. Every write below clears it.
+products_cache = TTLCache(ttl=15, max_entries=64)
 DatabaseSession = Annotated[Session, Depends(get_db)]
 IngredientId = Annotated[int, Path(gt=0)]
 
 
-def stock_totals(session: Session, location_id: str) -> dict[int, Decimal]:
-    entry_query = select(IngredientEntry.ingredient_id, func.sum(IngredientEntry.quantity)).group_by(
-        IngredientEntry.ingredient_id
-    )
-    exit_query = select(IngredientExit.ingredient_id, func.sum(IngredientExit.quantity)).group_by(
-        IngredientExit.ingredient_id
-    )
-    entry_query = entry_query.where(IngredientEntry.location_id == location_id)
-    exit_query = exit_query.where(IngredientExit.location_id == location_id)
-    entries = dict(session.exec(entry_query).all())
-    exits = dict(session.exec(exit_query).all())
-    return {
-        ingredient_id: entries.get(ingredient_id, Decimal(0)) - exits.get(ingredient_id, Decimal(0))
-        for ingredient_id in entries.keys() | exits.keys()
-    }
+def stock_totals(session: Session, location_id: int | None = None) -> dict[int, Decimal]:
+    """Net stock per ingredient: for the whole chain, or for one location when it is given."""
+    totals: dict[int, Decimal] = {}
+    for order, sign in ((IngredientEntry, 1), (IngredientExit, -1)):
+        query = select(order.ingredient_id, func.sum(order.quantity)).group_by(order.ingredient_id)
+        if location_id is not None:
+            query = query.where(order.location_id == location_id)
+        for ingredient_id, quantity in session.exec(query).all():
+            totals[ingredient_id] = totals.get(ingredient_id, Decimal(0)) + sign * quantity
+    return totals
+
+
+def as_text(quantity: Decimal) -> str:
+    return f"{quantity.normalize():f}"
+
+
+def as_float(value: Decimal | None) -> float | None:
+    return None if value is None else float(value)
 
 
 def ingredient_response(ingredient: Ingredient, current_stock: Decimal) -> IngredientRead:
@@ -48,6 +53,7 @@ def ingredient_response(ingredient: Ingredient, current_stock: Decimal) -> Ingre
         sku=ingredient.sku,
         category=ingredient.category,
         unit=ingredient.unit,
+        country=ingredient.country,
         minimum_stock=float(ingredient.minimum_stock),
         current_stock=float(current_stock),
     )
@@ -63,29 +69,42 @@ def ingredient_or_404(session: Session, ingredient_id: int, *, lock: bool = Fals
     return ingredient
 
 
-def order_response(order, order_type: str) -> IngredientOrderRead:
+def order_response(order: IngredientEntry | IngredientExit) -> IngredientOrderRead:
+    inbound = isinstance(order, IngredientEntry)
+    details = (
+        {"supplier_name": order.supplier_name, "supplier_id": order.supplier_id} if inbound
+        else {"reason": order.reason, "waste_reason": order.waste_reason}
+    )
     return IngredientOrderRead(
         id=order.id,
-        order_type=order_type,
+        order_type="inbound" if inbound else "outbound",
         ingredient_id=order.ingredient_id,
         ingredient_name=order.ingredient.name,
         ingredient_sku=order.ingredient.sku,
-        location_id=order.location_id,
+        ingredient_unit=order.ingredient.unit,
+        country=order.ingredient.country,
         quantity=float(order.quantity),
-        unit_price=float(order.unit_price) if order.unit_price is not None else None,
-        waste_reason=getattr(order, "waste_reason", None) if order_type == "outbound" else None,
-        supplier_id=getattr(order, "supplier_id", None) if order_type == "inbound" else None,
-        expected_unit_price=None,
+        location_id=order.location_id,
         created_at=order.created_at,
         user_uuid=order.user_uuid,
+        unit_price=as_float(order.unit_price),
+        **details,
     )
 
 
 @router.get("/products", response_model=list[IngredientRead])
-def list_ingredients(session: DatabaseSession, location_id: LocationId):
-    totals = stock_totals(session, location_id)
-    ingredients = session.exec(select(Ingredient).order_by(Ingredient.name, Ingredient.id)).all()
-    return [ingredient_response(item, totals.get(item.id, Decimal(0))) for item in ingredients]
+def list_ingredients(
+    session: DatabaseSession, country: Country | None = None, location_id: LocationId | None = None,
+):
+    def build() -> list[IngredientRead]:
+        totals = stock_totals(session, location_id)
+        query = select(Ingredient).order_by(Ingredient.name, Ingredient.id)
+        if country is not None:
+            query = query.where(Ingredient.country == country)
+        ingredients = session.exec(query).all()
+        return [ingredient_response(item, totals.get(item.id, Decimal(0))) for item in ingredients]
+
+    return products_cache.get_or_set(f"{country}:{location_id}", build)
 
 
 @router.post("/products", response_model=IngredientRead, status_code=201)
@@ -97,6 +116,7 @@ def create_ingredient(payload: IngredientCreate, session: DatabaseSession, curre
     except IntegrityError as error:
         session.rollback()
         raise HTTPException(409, "An ingredient with this SKU already exists.") from error
+    products_cache.clear()
     session.refresh(ingredient)
     return ingredient_response(ingredient, Decimal(0))
 
@@ -117,17 +137,19 @@ def reject_direct_stock_edit(
 
 @router.get("/products/{ingredient_id}", response_model=IngredientRead)
 def get_ingredient(
-    ingredient_id: IngredientId, session: DatabaseSession, location_id: LocationId,
+    ingredient_id: IngredientId, session: DatabaseSession, location_id: LocationId | None = None,
 ):
     ingredient = ingredient_or_404(session, ingredient_id)
     current_stock = stock_totals(session, location_id).get(ingredient_id, Decimal(0))
     period_start = datetime.now(timezone.utc) - timedelta(days=30)
-    recent_usage = session.exec(
+    usage_query = (
         select(func.sum(IngredientExit.quantity))
         .where(IngredientExit.ingredient_id == ingredient_id)
-        .where(IngredientExit.location_id == location_id)
         .where(IngredientExit.created_at >= period_start)
-    ).one()
+    )
+    if location_id is not None:
+        usage_query = usage_query.where(IngredientExit.location_id == location_id)
+    recent_usage = session.exec(usage_query).one()
     daily_usage = (recent_usage or Decimal(0)) / Decimal(30)
     days_until_stockout = float(current_stock / daily_usage) if daily_usage > 0 else None
     response = ingredient_response(ingredient, current_stock)
@@ -143,7 +165,9 @@ def create_inbound_order(
     prior_price = session.exec(
         select(IngredientEntry.unit_price)
         .where(IngredientEntry.ingredient_id == payload.ingredient_id)
-        .where(IngredientEntry.location_id == payload.location_id)
+        .where(IngredientEntry.supplier_name == payload.supplier_name)
+        # Locations 1 to 10 pay in COP and 11 to 14 in USD, so prices are only compared within a country.
+        .where(IngredientEntry.location_id <= 10 if payload.location_id <= 10 else IngredientEntry.location_id > 10)
         .where(IngredientEntry.unit_price.is_not(None))
         .order_by(IngredientEntry.created_at.desc(), IngredientEntry.id.desc())
         .limit(1)
@@ -155,14 +179,16 @@ def create_inbound_order(
     )
     session.add(order)
     session.commit()
+    products_cache.clear()
     session.refresh(order)
     return IngredientEntryRead(
         id=order.id,
         ingredient_id=order.ingredient_id,
-        location_id=order.location_id,
         quantity=float(order.quantity),
-        unit_price=float(order.unit_price) if order.unit_price is not None else None,
-        expected_unit_price=float(prior_price) if prior_price is not None else None,
+        supplier_name=order.supplier_name,
+        location_id=order.location_id,
+        unit_price=as_float(order.unit_price),
+        expected_unit_price=as_float(prior_price),
         supplier_id=order.supplier_id,
         created_at=order.created_at,
         user_uuid=order.user_uuid,
@@ -173,12 +199,14 @@ def create_inbound_order(
 def create_outbound_order(
     payload: IngredientExitCreate, session: DatabaseSession, current_user: CurrentUser,
 ):
-    ingredient_or_404(session, payload.ingredient_id, lock=True)
-    available = stock_totals(session, payload.location_id).get(payload.ingredient_id, Decimal(0))
+    # The lock keeps two simultaneous exits from both passing the check below.
+    ingredient = ingredient_or_404(session, payload.ingredient_id, lock=True)
+    available = stock_totals(session).get(payload.ingredient_id, Decimal(0))
     if payload.quantity > available:
         raise HTTPException(
             400,
-            f"Insufficient stock at {payload.location_id}: {available} available, {payload.quantity} requested.",
+            f"Insufficient stock for ingredient '{ingredient.name}'. "
+            f"Available: {as_text(available)}, requested: {as_text(payload.quantity)}.",
         )
     order = IngredientExit(
         **payload.model_dump(),
@@ -187,13 +215,15 @@ def create_outbound_order(
     )
     session.add(order)
     session.commit()
+    products_cache.clear()
     session.refresh(order)
     return IngredientExitRead(
         id=order.id,
         ingredient_id=order.ingredient_id,
-        location_id=order.location_id,
         quantity=float(order.quantity),
-        unit_price=float(order.unit_price) if order.unit_price is not None else None,
+        reason=order.reason,
+        location_id=order.location_id,
+        unit_price=as_float(order.unit_price),
         waste_reason=order.waste_reason,
         created_at=order.created_at,
         user_uuid=order.user_uuid,
@@ -207,8 +237,5 @@ def list_orders(session: DatabaseSession, location_id: LocationId | None = None)
     if location_id is not None:
         inbound_query = inbound_query.where(IngredientEntry.location_id == location_id)
         outbound_query = outbound_query.where(IngredientExit.location_id == location_id)
-    inbound: Sequence[IngredientEntry] = session.exec(inbound_query).all()
-    outbound: Sequence[IngredientExit] = session.exec(outbound_query).all()
-    orders = [order_response(order, "inbound") for order in inbound]
-    orders.extend(order_response(order, "outbound") for order in outbound)
+    orders = [order_response(order) for query in (inbound_query, outbound_query) for order in session.exec(query).all()]
     return sorted(orders, key=lambda order: (order.created_at, order.id), reverse=True)

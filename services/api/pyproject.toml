@@ -19,6 +19,8 @@ dependencies = [
 	"python-dotenv>=1.2.4",
 	"sqlmodel>=0.0.24,<1",
 	"psycopg[binary]>=3.2,<4",
+	"pandas>=2.2,<4",
+	"prefect>=3,<4",
 ]
 
 [project.scripts]

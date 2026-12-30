@@ -3,6 +3,7 @@ from enum import Enum
 import os
 from pathlib import Path
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import create_engine, text
 
 
@@ -106,33 +107,34 @@ def update_run_status(
 
 
 def claim_processing(job_name: str, target_date: date) -> str | None:
-    """Atomically claim the pair as processing; processing is the distributed lock."""
+    """Claim the date as processing, or return None if another run has the lock.
+
+    A failed date can be claimed again. The index uq_job_runs_one_processing decides
+    when two processes try at the same moment.
+    """
     if not target_date:
         raise ValueError('target_date is required')
-    engine = open_database_engine()
-    with engine.begin() as connection:
-        row = connection.execute(text("""
-            update reporting.job_runs
-               set status = 'processing',
-                   started_at = coalesce(started_at, now()),
-                   finished_at = null,
-                   error_message = null
-             where id = (
-               select id
-               from reporting.job_runs
-               where job_name = :job_name
-                 and target_date = :target_date
-                 and status = 'pending'
-               limit 1
-             )
-             and not exists (
-               select 1
-               from reporting.job_runs
-               where job_name = :job_name
-                 and status = 'processing'
-             )
-            returning id
-        """), {'job_name': job_name, 'target_date': target_date}).first()
+    try:
+        with open_database_engine().begin() as connection:
+            row = connection.execute(text("""
+                update reporting.job_runs
+                   set status = 'processing',
+                       started_at = now(),
+                       finished_at = null,
+                       error_message = null
+                 where job_name = :job_name
+                   and target_date = :target_date
+                   and status in ('pending', 'failed')
+                   and not exists (
+                     select 1
+                     from reporting.job_runs
+                     where job_name = :job_name
+                       and status = 'processing'
+                   )
+                returning id
+            """), {'job_name': job_name, 'target_date': target_date}).first()
+    except IntegrityError:
+        return None
     return str(row[0]) if row is not None else None
 
 

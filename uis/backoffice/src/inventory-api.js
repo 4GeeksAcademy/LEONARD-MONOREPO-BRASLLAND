@@ -7,10 +7,10 @@ export class InventoryError extends Error {
   }
 }
 
-async function request(path, options = {}) {
+async function request(path, options = {}, base = '/api/backend/inventory') {
   let response;
   try {
-    response = await sessionFetch(`/api/backend/inventory${path}`, options);
+    response = await sessionFetch(`${base}${path}`, options);
   } catch (error) {
     if (error.status === 401) throw error;
     throw new InventoryError('Unable to reach ingredient inventory. Please try again.', 0);
@@ -30,8 +30,11 @@ async function request(path, options = {}) {
   return payload;
 }
 
-export const listIngredients = location => request(`/products?${new URLSearchParams({ location_id: location })}`);
-export const getIngredient = (identifier, location) => request(`/products/${encodeURIComponent(identifier)}?${new URLSearchParams({ location_id: location })}`);
+export const listIngredients = country => request(`/products${country ? `?${new URLSearchParams({ country })}` : ''}`);
+export const getIngredient = (identifier, location) => request(
+  `/products/${encodeURIComponent(identifier)}${location ? `?${new URLSearchParams({ location_id: location })}` : ''}`,
+);
+export const listSuppliers = country => request(`/suppliers?${new URLSearchParams({ country })}`, {}, '');
 export const listOrders = () => request('/orders');
 export const registerOrder = (direction, payload) => request(`/orders/${direction}`, { method: 'POST', body: JSON.stringify(payload) });
 export const rejectDirectStockEdit = (identifier, payload) => request(
