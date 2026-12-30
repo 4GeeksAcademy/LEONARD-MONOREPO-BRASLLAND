@@ -1,5 +1,4 @@
 from datetime import date, datetime
-from decimal import Decimal
 
 from pydantic import BaseModel
 
@@ -7,9 +6,9 @@ from pydantic import BaseModel
 class WeeklyLocationPerformanceItem(BaseModel):
     location_id: str
     country: str
-    total_purchase_cost: Decimal
-    total_waste_cost: Decimal
-    waste_ratio: Decimal
+    total_purchase_cost: float
+    total_waste_cost: float
+    waste_ratio: float
     stockout_events_count: int
     price_alert_events_count: int
     currency: str

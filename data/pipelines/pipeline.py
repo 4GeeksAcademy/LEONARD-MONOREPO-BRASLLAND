@@ -308,3 +308,5 @@ def weekly_business_performance(target_week_start: date | None = None) -> dict[s
 if __name__ == '__main__':
     result = weekly_business_performance()
     print(result)
+    # A failed run must be visible to cron and to the nightly job, which read the exit code.
+    sys.exit(0 if result['status'] == 'COMPLETED' else 1)
