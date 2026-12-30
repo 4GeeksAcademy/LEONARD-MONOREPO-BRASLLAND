@@ -4,7 +4,7 @@
 Florida and around 115 employees. This monorepo belongs to **Brasaland Digital**, the internal team building the
 platform that replaces its spreadsheets, WhatsApp orders and weekly PDFs.
 
-Start here. Open only the documents your task needs.
+Start here. Open only the documents your task needs. How work is done is in [AGENTS.md](AGENTS.md).
 
 ## Memory bank
 | Document | Read it when |
@@ -39,6 +39,7 @@ Start here. Open only the documents your task needs.
 | [Telemetry plan](docs/telemetry/telemetry-plan.md) | You need why an event exists |
 | [Event schemas](docs/telemetry/event-schemas.json) | You need the exact properties of an event |
 | [Containers](docs/containerization.md) | You run the project with Docker |
+| [Agent rule probes](docs/agent-rules/probes.md) | You change a rule and need to prove it works |
 | [Completeness audit](docs/COMPLETENESS_AUDIT.md) | You look for known gaps in early milestones |
 
 ## Keep it true

@@ -8,9 +8,10 @@ Source: configuration files in this repository. A command is listed only if it w
 | Unit tests with coverage | `uv run pytest --cov` | `pyproject.toml` |
 | Shared package tests | `npm test` | `package.json` |
 
+Rules in force: [`.agents/rules/conventions.md`](../.agents/rules/conventions.md).
+
 ## Pending
 | What | Event that forces it |
 |---|---|
 | Single command that installs everything | A decision to manage the JavaScript projects as one workspace |
-| Single lint command | Ticket "minimum rules for working with agents" |
 | Deployment | The first deployment to the server |

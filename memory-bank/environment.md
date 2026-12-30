@@ -8,9 +8,10 @@ Sources: CTO ticket; [`.env.example`](../.env.example); [`BRIEFING.md`](../BRIEF
 - Personal data of the ~115 employees, candidates and customers is never used in examples. Invent it.
 - Permissions are the same for everyone who works with an agent, whatever their seniority.
 
+Rules in force: [`.agents/rules/environment.md`](../.agents/rules/environment.md).
+
 ## Pending
 | What | Event that forces it |
 |---|---|
-| Actions that need human approval | Ticket "minimum rules for working with agents" |
 | Who holds production credentials and how they are rotated | The first deployment to the server |
 | Retention of personal data in each country | The first feature that stores real customer or candidate data |

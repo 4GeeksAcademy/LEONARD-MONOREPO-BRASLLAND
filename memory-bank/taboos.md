@@ -12,8 +12,9 @@ Sources: CTO ticket; [`BRIEFING.md`](../BRIEFING.md) for the ones about the busi
 | State that a dish has no risk of cross-contamination | It is customer safety: see [`menu-allergens.md`](../docs/company/menu-allergens.md) |
 | Paste a company document into this folder | It costs tokens in every session and decides nothing |
 
+Rules in force: [`.agents/rules/taboos.md`](../.agents/rules/taboos.md).
+
 ## Pending
 | What | Event that forces it |
 |---|---|
-| Forbidden code patterns, with alternatives | Ticket "minimum rules for working with agents" |
 | Forbidden libraries | The first rejection under the stack policy |

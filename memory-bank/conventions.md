@@ -8,9 +8,10 @@ Sources: CTO ticket; the `README.md` files of the monorepo.
 - Each folder of an app, service, package or pipeline has a `README.md` that says how to run it.
 - One concern per commit.
 
+Rules in force: [`.agents/rules/conventions.md`](../.agents/rules/conventions.md).
+
 ## Pending
 | What | Event that forces it |
 |---|---|
-| Naming, formatting and linting per language, with the command that checks each | Ticket "minimum rules for working with agents" |
 | Style guide for interfaces in Spanish and English | The first screen published in both languages |
 | Log format shared by every service | The second service in production |
