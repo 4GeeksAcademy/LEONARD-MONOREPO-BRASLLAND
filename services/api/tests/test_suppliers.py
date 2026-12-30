@@ -1,29 +1,19 @@
-import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import patch
-
-from fastapi.testclient import TestClient
 
 from services.api.main import app
 from services.api.seed import SUPPLIERS_SEED, seed_database
+from services.api.tests.helpers import signed_in_client
 
 
 class SupplierTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.path = Path(self.directory.name) / "suppliers.json"
-        self.environment = patch.dict(os.environ, SUPPLIERS_DB_PATH=str(self.path))
-        self.environment.start()
-        self.client = TestClient(app)
-        self.client.__enter__()
-
-    def tearDown(self):
-        self.client.__exit__(None, None, None)
-        self.environment.stop()
-        self.directory.cleanup()
+        self.addCleanup(self.directory.cleanup)
+        self.client = signed_in_client(self, database=self.path)
 
     def test_seed_and_filters(self):
         suppliers = self.client.get("/suppliers").json()
@@ -82,6 +72,11 @@ class SupplierTests(unittest.TestCase):
         self.assertEqual(self.client.patch("/suppliers/1/rate", json={"rate_per_unit": 1, "updated_at": "2026-01-01"}).status_code, 422)
         self.assertEqual(self.client.get("/suppliers?category=invalid").status_code, 422)
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_a_session_is_required(self):
+        del self.client.headers["Authorization"]
+        self.assertEqual(self.client.get("/suppliers").status_code, 401)
+        self.assertEqual(self.client.post("/suppliers", json=SUPPLIERS_SEED[0]).status_code, 401)
 
     def test_missing_ids(self):
         for method, url, payload in [
