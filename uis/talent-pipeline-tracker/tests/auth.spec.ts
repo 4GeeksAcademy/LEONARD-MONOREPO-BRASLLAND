@@ -28,7 +28,7 @@ async function seedSession(page: Page) {
 
 async function mockTracker(page: Page, status = 200) {
   await page.route("**/tracker/api/v1/**", async route => {
-    expect(route.request().headers().authorization).toMatch(/^Bearer .+/);
+    expect(route.request().headers().authorization).toBeUndefined();
     await route.fulfill({ status, json: status === 401 ? { detail: "Session expired" } : { data: [], total: 0, page: 1, limit: 100 } });
   });
 }

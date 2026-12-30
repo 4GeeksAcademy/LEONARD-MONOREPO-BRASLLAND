@@ -94,6 +94,8 @@ protected content. Candidate fetching runs in client effects, never server
 components. The legacy backoffice validates the same session before revealing
 its UI. All protected calls read the current token and attach `Authorization:
 Bearer <token>` through the shared helper in `packages/shared/auth/session.ts`.
+The helper leaves the token out of requests to other sites, such as the 4Geeks
+tracker API: that service does not need it and could otherwise act as the user.
 Missing/invalid tokens and protected `401` responses clear storage and redirect
 to `/login`; logout does the same. Transient network errors allow a retry without
 deleting a valid token. No Next.js middleware or cookie check is used.

@@ -37,7 +37,9 @@ export async function sessionFetch(url: string, init: RequestInit = {}, protecte
       endSession();
       throw new ApiError("Please sign in to continue.", 401);
     }
-    headers.set("Authorization", `Bearer ${token}`);
+    // The token opens our own API: another site, such as the 4Geeks tracker, must never receive it.
+    const { origin } = window.location;
+    if (new URL(url, origin).origin === origin) headers.set("Authorization", `Bearer ${token}`);
   }
   const response = await fetch(url, { ...init, headers, cache: "no-store" });
   if (protectedCall && response.status === 401) {

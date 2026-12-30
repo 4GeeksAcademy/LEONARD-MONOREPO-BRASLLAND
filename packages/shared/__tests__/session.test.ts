@@ -11,7 +11,7 @@ beforeEach(() => {
   jest.resetAllMocks();
   Object.defineProperty(globalThis, "window", {
     configurable: true,
-    value: { localStorage: storage, location: { replace } },
+    value: { localStorage: storage, location: { replace, origin: "https://backoffice.example" } },
   });
   globalThis.fetch = fetchMock;
   storage.getItem.mockReturnValue("stored-token");
@@ -62,6 +62,12 @@ describe("sessionFetch", () => {
     expect((options.headers as Headers).get("Authorization")).toBe("Bearer stored-token");
     expect((options.headers as Headers).get("X-Request-ID")).toBe("request-id");
     expect(options.cache).toBe("no-store");
+  });
+
+  test("does not send the token to another site", async () => {
+    fetchMock.mockResolvedValue(new Response("{}"));
+    await sessionFetch("https://tracker.example/records");
+    expect((fetchMock.mock.calls[0][1]!.headers as Headers).has("Authorization")).toBe(false);
   });
 
   test("sets JSON content type for a JSON body", async () => {
