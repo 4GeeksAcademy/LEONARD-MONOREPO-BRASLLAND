@@ -1,32 +1,28 @@
 # Progress
 
-Last updated on branch `milestone-4`.
+Source: the state of this repository. Update it in every pull request that finishes or starts a feature.
 
-## Done (present in the repo)
-- Milestone 1: static corporate landing (`index.html`), application form (`application.html`, `validation.js`), navigator (`project-shell.html`).
-- Milestone 2: TypeScript business logic in `components/milestone2/src`.
-- Milestone 3: `uis/talent-pipeline-tracker` (Next.js), with auth screens and password recovery.
-- Supplier directory (TinyDB), auth with password recovery, incident analyzer (`packages/incident_analysis`) and centralized incident manager.
-- Milestone 5: inventory on Supabase + SQLModel with backoffice inventory view.
+## In the repository
+| Feature | Where |
+|---|---|
+| Public website | `index.html`, `application.html`, `validation.js` |
+| Restaurant operations logic in TypeScript | `components/milestone2` |
+| Talent pipeline tracker, with login and password recovery | `uis/talent-pipeline-tracker` |
+| Supplier directory | `services/api/routers/suppliers.py`, `uis/backoffice` |
+| Incident analyzer and incident manager | `packages/incident_analysis`, `services/api/routers/incidents.py`, `uis/backoffice` |
+| Ingredient inventory | `services/api/routers/inventory.py`, `uis/backoffice` |
+| Telemetry plan and capture | `docs/telemetry`, `uis/backoffice/src/services` |
+| Weekly performance pipeline and report | `data/pipelines`, `services/reporting` |
+| Nightly job | `scripts/nightly_export.py`, `services/job_runner`, `cron` |
 
-## In progress — Milestone 4
-- [x] Branch `milestone-4` created.
-- [x] `memory-bank/` (this folder).
-- [ ] Root `AGENTS.md` (4+ step pre-commit workflow).
-- [ ] `.agents/rules/` with at least one rule and explicit scope.
-- [ ] Own skill in `.agents/skills/<name>/SKILL.md`.
-- [ ] `uis/website` (Next.js + TypeScript, Milestone 1 sections as typed components).
-- [ ] `uis/backoffice` own layout + Milestone 2 output on screen, imported from `components/milestone2`.
-- [ ] PR with website and backoffice screenshots and link to `AGENTS.md`.
+## Known gaps
+- `uis/website` is a placeholder page. The real public site is still the static one at the root.
+- Two databases: TinyDB for users, suppliers and incidents, Supabase for inventory.
+- Test files outside `services/api/tests/unit` do not run with the default `pytest` command.
+- The JavaScript projects still use `package-lock.json` instead of pnpm.
+- `services/admin-api` is an unused scaffold.
 
-## Outstanding after Milestone 4 (in order)
-1. Backend Architecture Proposal: `docs/ARCHITECTURE_PROPOSAL.md` (does not exist yet).
-2. Containerization (compose exists but is incomplete/undocumented; `infra/` has only READMEs).
-3. Frontend Performance Audit.
-
-## Known gaps (documented, not scheduled for Milestone 4)
-- Two persistence models (TinyDB and Supabase).
-- No CORS middleware in `services/`.
-- Inconsistent route prefixes.
-- Several backend test files fall outside pytest `testpaths`.
-- `services/admin-api` is a stub.
+## Next
+1. Bring the existing features in line with their briefings, in the order of the syllabus.
+2. Store telemetry and report on it.
+3. Milestones on forecasting, retrieval and agents.
