@@ -42,6 +42,22 @@ This repository is the **starter template** for transversal projects. You will w
 
 ---
 
+## Background tasks
+
+The weekly pipeline runs in a worker, apart from the API. To start it with Redis and Flower (the monitor, at http://localhost:5555):
+
+```bash
+docker compose up -d redis async-worker flower
+```
+
+To stop the worker:
+
+```bash
+docker compose stop async-worker
+```
+
+Tasks sent while it is stopped wait in Redis. More in [docs/async-task-queue.md](docs/async-task-queue.md).
+
 ## How to think about this monorepo
 
 You are building **one company** across many milestones and projects. Each top-level folder has a **single responsibility** — like a real engineering team repo.

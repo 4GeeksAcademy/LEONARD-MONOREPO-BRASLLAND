@@ -86,7 +86,8 @@ Relationship decision: orders include the ingredient flat (`ingredient_name`, `i
 | --- | --- | --- | --- | --- |
 | `GET /reporting/weekly-location-performance` | Weekly KPIs | ✅ | ✅ | `WeeklyLocationPerformanceResponse`: `week_start`, `locations`. |
 | `GET /reporting/pipeline-runs/latest` | Last pipeline run | ✅ | ✅ | `PipelineRunLatestResponse`. |
-| `POST /reporting/pipeline-runs` | Run the pipeline | ✅ | ✅ | `PipelineRunTriggerResponse`. |
+| `POST /reporting/pipeline-runs` | Queue the pipeline | ✅ | ✅ | `TaskAcceptedResponse`: `task_id`. |
+| `GET /tasks/{task_id}` | State of a queued task | New | ✅ | `TaskStatusResponse`: `task_id`, `status`, `result`. |
 | `GET /telemetry/report` | Technical metrics | ❌ dict | ✅ | `TelemetryReport`: `period{from, to}` and one typed list per metric. |
 
 ## Infrastructure

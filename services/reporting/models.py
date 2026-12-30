@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -28,11 +29,15 @@ class PipelineRunLatestResponse(BaseModel):
     captured_errors: str | None
 
 
-class PipelineRunTriggerResponse(BaseModel):
-    run_id: str
-    week_start: date
-    status: str
-    captured_errors: str | None
-    extracted_records: int
-    rows_written: int
-    optional_snapshot: str
+class PipelineRunTaskRequest(BaseModel):
+    week_start: date | None = None
+
+
+class TaskAcceptedResponse(BaseModel):
+    task_id: str
+
+
+class TaskStatusResponse(BaseModel):
+    task_id: str
+    status: Literal['pending', 'started', 'success', 'failure']
+    result: dict | None = None

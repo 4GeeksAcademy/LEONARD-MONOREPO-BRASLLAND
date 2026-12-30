@@ -21,6 +21,8 @@ dependencies = [
 	"psycopg[binary]>=3.2,<4",
 	"pandas>=2.2,<4",
 	"prefect>=3,<4",
+	"celery>=5.7.0,<6",
+	"redis>=8.2.1",
 ]
 
 [project.scripts]
