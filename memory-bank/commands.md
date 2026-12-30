@@ -7,6 +7,7 @@ Source: configuration files in this repository. A command is listed only if it w
 |---|---|---|
 | Unit tests with coverage | `uv run pytest --cov` | `pyproject.toml` |
 | Shared package tests | `npm test` | `package.json` |
+| Python lint of the files you changed | `uv run ruff check <files>` | `pyproject.toml` |
 
 Rules in force: [`.agents/rules/conventions.md`](../.agents/rules/conventions.md).
 
