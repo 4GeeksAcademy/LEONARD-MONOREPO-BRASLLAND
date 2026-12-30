@@ -5,6 +5,44 @@ their experience. This file is the only source: files for a specific tool point 
 
 What the company is and what is being built is in [CONTEXT.md](CONTEXT.md).
 
+## At the start of each session
+
+Read these three, in order. For anything else, use the index in `CONTEXT.md`.
+
+1. [memory-bank/projectbrief.md](memory-bank/projectbrief.md): the business, its problem and its vocabulary
+2. [memory-bank/techContext.md](memory-bank/techContext.md): how the code is built and its constraints
+3. [memory-bank/progress.md](memory-bank/progress.md): what exists and what comes next
+
+## Before each commit
+
+Follow the steps in this order. If one fails, fix it and start again from step 1.
+
+1. Read `git diff` and remove whatever the ticket did not ask for.
+2. If names or values come from a briefing, run the [check-briefing-values](.agents/skills/check-briefing-values/SKILL.md) skill.
+3. Lint and check the types of the changed files.
+4. Run the tests of every affected project.
+5. Update `memory-bank/progress.md`, and `techContext.md` if the way something is built changed.
+6. Add the files by name, read `git diff --staged` and commit with a Conventional Commits message.
+
+## Do not modify without confirmation
+
+- `AGENTS.md`, `CLAUDE.md`, `.agents/`
+- `BRIEFING.md`, `Context-company.md`, `docs/company/`: company documents
+- `incidents-brasaland.csv`: source data
+- `docker-compose.yml`, every `Dockerfile`, `cron/`, `infra/`, `.env.example`
+- `services/api/sql/`, `data/pipelines/*.sql`: they describe a shared database
+- `services/admin-api/`: an unused scaffold
+
+## Where applications go
+
+| Folder | Contains |
+|---|---|
+| `uis/website` | Public corporate site, home at `/` |
+| `uis/backoffice` | Internal application, with its own layout |
+| `services/` | APIs and background workers |
+
+Read the `README.md` of the folder first. Never create a second frontend or API tree elsewhere.
+
 ## Stack and commands
 
 Python 3.11+ (FastAPI, Prefect) managed with **uv**. TypeScript and JavaScript (Next.js, esbuild) managed with **pnpm**.
