@@ -1,6 +1,6 @@
 # Telemetry Plan — Brasaland Inventory Management System
 
-**Document Version:** 1.0  
+**Document Version:** 1.1  
 **Date:** November 2026  
 **Author:** Technology Team  
 **Status:** Design Phase (Ready for Implementation)
@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-This telemetry plan defines a comprehensive data capture strategy for Brasaland's inventory management system and its backoffice operations. The plan identifies **five mandatory events** required from day one, plus **29 self-identified instrumentation opportunities** spanning inventory operations, authentication, performance, errors, and user navigation. Every event is justified by a specific business or operational hypothesis and decision it enables.
+This telemetry plan defines a comprehensive data capture strategy for Brasaland's inventory management system and its backoffice operations. The plan identifies **six mandatory events** required from day one, plus **28 self-identified instrumentation opportunities** spanning inventory operations, authentication, performance, errors, and user navigation. Every event is justified by a specific business or operational hypothesis and decision it enables.
 
 **Key Principles:**
 - **Hypothesis-driven:** Each event answers a concrete question
@@ -24,22 +24,37 @@ This telemetry plan defines a comprehensive data capture strategy for Brasaland'
 
 ### 1.1 Mandatory Events (Confirmed by Company Briefing)
 
-These five events are mandatory, with literal contract names. The prose metrics table is business context. Numeric location form remains pending confirmation; retain existing COL/FLA location IDs.
+These six events come from the telemetry briefing, with its hypotheses and decisions.
 
-| Metric | Hypothesis | Decision Enabled |
-|--------|-----------|------------------|
-| Total sales per location per day (COP and USD) | We need daily sales visibility to manage cash flow and operational performance | Management can allocate resources and address underperforming locations in real time |
-| Inventory levels by location and product | We need to know current stock to avoid overstock and stockouts | Procurement can order the right quantities; operations can redirect stock between locations |
-| Order fulfillment time (inbound and outbound) | We need to track how quickly orders are processed to optimize workflows | Operations can identify bottlenecks and adjust staffing |
-| Failed direct stock edit attempts | We need to know when operators try to bypass the order system | Security team can audit unauthorized attempts; compliance can prove audit trail |
-| Minimum stock threshold alerts | We need to trigger alerts when stock falls below safety levels | Procurement team acts immediately to prevent stockouts affecting service |
+| `event_type` | Fires when | Hypothesis | Decision it enables |
+|---|---|---|---|
+| `inbound_order_created` | A location registers goods from a supplier | We need to know how much and what is purchased, by location and supplier | Consolidate purchasing to negotiate better prices (Lucía) |
+| `outbound_order_created` | A location registers ingredient consumption | We need to know which ingredients are consumed most, and how fast, by location | Adjust the automatic supplier order suggestion (Felipe) |
+| `stock_waste_registered` | A location registers waste | We need to know how much is lost, why, and where | Prioritise waste audits at the worst-performing locations (Felipe) |
+| `stock_threshold_triggered` | Stock at a location falls below the configured minimum | We need to know how often a location runs short | Adjust the minimum or the replenishment frequency |
+| `direct_stock_edit_rejected` | A user tries to change stock outside an order and is rejected | We need to know if staff try to bypass traceability | Reinforce training or permissions where it happens most (Jake) |
+| `ingredient_price_variance_detected` | The unit price differs by more than 10% from the previous one for that product and supplier | We need to know when a key ingredient changes price abnormally | Renegotiate or find another supplier (Lucía and Mariana) |
+
+All six carry the dimensions the briefing asks for. The envelope uses camelCase, so the properties do too:
+
+| Briefing | Property | Values |
+|---|---|---|
+| `location_id` | `locationId` | `COL-01` to `COL-10` (inventory locations 1 to 10), `FLA-01` to `FLA-04` (11 to 14) |
+| `country` | `country` | `CO`, `US` |
+| `currency` | `currency` | `COP` in Colombia, `USD` in Florida; never converted |
+| `product_id` | `productId` | Ingredient SKU |
+| `product_category` | `productCategory` | `protein`, `vegetable`, `sauce`, `beverage`, `packaging`, `cleaning` |
+| `quantity`, `unit` | `quantity`, `unit` | Number, in `kg`, `litre` or `unit` |
+| `reason` | `reason` | Waste only: `expired`, `kitchen_error`, `theft_suspected` |
+
+The inventory module names two categories differently: `meat` is sent as `protein` and `produce` as `vegetable`.
 
 ### 1.2 Inventory Operations (Identified Opportunities)
 
 #### 1.2.1 Inbound Order Flow
 
 **Event: `inbound_order_created`** — **Mandatory**
-- **Required dimensions:** locationId (existing COL-01–COL-10 / FLA-01–FLA-04 IDs), country (CO or US), currency (COP or USD), and productCategory. Derive country/currency from location prefix; numeric location form is pending confirmation.
+- **Required dimensions:** those of section 1.1, plus the total cost.
 - **Hypothesis:** We need to know every time stock is received to verify procurement efficiency
 - **Decision:** Operations can track order-to-receipt time; procurement can measure supplier performance
 - **Stream/Batch:** Batch (daily aggregates)
@@ -49,30 +64,31 @@ These five events are mandatory, with literal contract names. The prose metrics 
 **Event: `stock_waste_registered`** — **Mandatory**
 - **Hypothesis:** Quantify stock written off and distinguish its operational cause.
 - **Decision:** Operations can prioritize expiry control, kitchen process improvements, or loss prevention using cost by location and category.
-- **Required properties:** locationId, country, currency, productCategory, productId, quantity, cost, reason. Reason is exactly `expired`, `kitchen error`, or `theft`.
+- **Required properties:** the dimensions of section 1.1, cost and reason.
 - **Stream/Batch:** Batch (weekly business pipeline)
 
 **Event: `ingredient_price_variance_detected`** — **Mandatory**
-- **Hypothesis:** Identify inbound ingredient prices that differ from an established expected price.
+- **Hypothesis:** Identify inbound prices that differ by more than 10% from the previous price of the same product and supplier.
 - **Decision:** Procurement can investigate supplier price changes by location and product category.
-- **Required properties:** locationId, country, currency, productCategory, productId, expectedPrice, actualPrice, and variance (actualPrice minus expectedPrice).
+- **Required properties:** the dimensions of section 1.1, supplierId, orderId, expectedPrice, actualPrice, and variance (actualPrice minus expectedPrice).
 - **Stream/Batch:** Batch (weekly business pipeline)
 
-**Event: `inbound_validation_failed`** — **Self identified**
+**Event: `inbound_validation_failed`** — **Candidate, without a schema yet**
 - **Hypothesis:** We need to track when received stock fails quality or format checks
 - **Decision:** Operations can identify patterns in supplier failures; Lucía can renegotiate terms
 - **Stream/Batch:** Batch (daily)
 
-**Event: `inbound_quantity_mismatch`** — **Self identified**
+**Event: `inbound_quantity_mismatch`** — **Candidate, without a schema yet**
 - **Hypothesis:** We need to know when received quantities differ from orders (underage/overage)
 - **Decision:** Procurement can dispute invoices or adjust future orders
 - **Stream/Batch:** Batch (daily)
 
 #### 1.2.2 Outbound Order Flow
 
-**Event: `outbound_order_created`** — **Self identified**
-- **Hypothesis:** We need to track every order placed by locations to measure demand patterns
-- **Decision:** Operations can forecast capacity needs; Mariana can answer "how many orders per day?"
+**Event: `outbound_order_created`** — **Mandatory**
+- **Required dimensions:** those of section 1.1. Waste is not consumption: it is sent only as `stock_waste_registered`.
+- **Hypothesis:** We need to know which ingredients each location consumes, and how fast
+- **Decision:** Felipe adjusts the automatic supplier order suggestion
 - **Stream/Batch:** Batch (hourly aggregates)
 
 **Event: `outbound_order_allocated`** — **Self identified**
@@ -92,14 +108,14 @@ These five events are mandatory, with literal contract names. The prose metrics 
 
 #### 1.2.3 Stock Validation and Security
 
-**Event: `direct_stock_edit_attempted`** — **Self identified**
+**Event: `direct_stock_edit_attempted`** — **Candidate, without a schema yet**
 - **Hypothesis:** We need to detect and log any attempt to modify stock outside the order system
 - **Decision:** Security team can audit unauthorized attempts; Nicolás can prove the system enforces constraints
 - **Stream/Batch:** Stream (real-time logging)
 - **Sensitive Data:** Yes (includes user attempting action)
 
 **Event: `direct_stock_edit_rejected`** — **Mandatory**
-- **Required dimensions:** locationId (existing COL/FLA ID), country, currency, productCategory; derive country and currency from location prefix.
+- **Required dimensions:** those of section 1.1.
 - **Hypothesis:** We need to know when the system successfully blocks a direct stock edit
 - **Decision:** Operations team verifies the system is functioning; audit trail for compliance
 - **Stream/Batch:** Stream (real-time logging)
@@ -111,13 +127,13 @@ These five events are mandatory, with literal contract names. The prose metrics 
 - **Stream/Batch:** Batch (daily aggregates by error type)
 
 **Event: `stock_threshold_triggered`** — **Mandatory**
-- **Required dimensions:** locationId (existing COL/FLA ID), country, currency, productCategory; derive country and currency from location prefix.
+- **Required dimensions:** those of section 1.1.
 - **Hypothesis:** We need to trigger alerts when stock falls below minimum levels
 - **Decision:** Procurement team is alerted immediately to place emergency orders
 - **Stream/Batch:** Stream (real-time alert generation)
 - **Implementation status:** Emitted after an outbound exit crosses below the product's configurable `minimum_stock` value. The default is 10 units.
 
-**Event: `stock_threshold_recovered`** — **Self identified**
+**Event: `stock_threshold_recovered`** — **Candidate, without a schema yet**
 - **Hypothesis:** We need to know when stock recovers above threshold to clear alerts
 - **Decision:** Operations can track how often thresholds are breached and recovered
 - **Stream/Batch:** Stream (closes alert workflow)
@@ -129,7 +145,7 @@ These five events are mandatory, with literal contract names. The prose metrics 
 - **Decision:** Operations can prioritize monitoring for products causing the most queries
 - **Stream/Batch:** Batch (hourly aggregates)
 
-**Event: `product_low_confidence_stock`** — **Self identified**
+**Event: `product_low_confidence_stock`** — **Candidate, without a schema yet**
 - **Hypothesis:** We need to know when operators manually override automated stock counts (indicating data quality issues)
 - **Decision:** Procurement and IT can identify products with unreliable counts; audit discrepancies
 - **Stream/Batch:** Batch (daily)
@@ -180,7 +196,7 @@ The login event therefore omits `locationId`; do not infer or substitute a locat
 - **Decision:** Security team can audit permissions; operations can fix legitimate access issues
 - **Stream/Batch:** Batch (daily aggregates by resource type)
 
-**Event: `credential_changed`** — **Self identified**
+**Event: `credential_changed`** — **Candidate, without a schema yet**
 - **Hypothesis:** We need to know when credentials are updated to maintain audit trail
 - **Decision:** Compliance team has record of access control changes
 - **Stream/Batch:** Batch (daily)
@@ -208,7 +224,7 @@ The login event therefore omits `locationId`; do not infer or substitute a locat
 - **Decision:** Development team can prioritize fixes; Nicolás can measure system health
 - **Stream/Batch:** Stream (error alerting) + Batch (daily aggregates by error type)
 
-**Event: `resource_exhaustion_warning`** — **Self identified**
+**Event: `resource_exhaustion_warning`** — **Candidate, without a schema yet**
 - **Hypothesis:** We need to know when system resources (memory, disk, connections) approach limits
 - **Decision:** Infrastructure team can provision capacity before failure
 - **Stream/Batch:** Stream (threshold-based alert)
@@ -230,7 +246,7 @@ The login event therefore omits `locationId`; do not infer or substitute a locat
 - **Decision:** Operations can redesign confusing workflows; identify forms that cause abandonment
 - **Stream/Batch:** Batch (daily aggregates by workflow type)
 
-**Event: `search_performed`** — **Self identified**
+**Event: `search_performed`** — **Candidate, without a schema yet**
 - **Hypothesis:** We need to know what operators are searching for in inventory to identify missing features
 - **Decision:** Operations can add indexes for frequent searches; Nicolás can improve search speed
 - **Stream/Batch:** Batch (daily aggregates by search term)
@@ -240,16 +256,37 @@ The login event therefore omits `locationId`; do not infer or substitute a locat
 - **Decision:** Mariana can invest in reports that drive decisions; operations can automate popular reports
 - **Stream/Batch:** Batch (daily)
 
-### 1.6 Business Metrics Summary
+### 1.6 Other Contracted Opportunities
 
-| Event Count | Category | Purpose |
-|-------------|----------|---------|
-| 5 | Mandatory (from BRIEFING) | Floor requirements |
-| 10 | Inventory Operations | Understand stock flow end-to-end |
-| 7 | Authentication & Access | Security and audit trail |
-| 5 | Performance & Reliability | System health visibility |
-| 5 | User Navigation | Operator behavior and UX optimization |
-| **32** | **TOTAL** | **Complete telemetry coverage** |
+These events have a schema and will be instrumented when their feature exists.
+
+| `event_type` | We need to know | Decision it enables |
+|---|---|---|
+| `api_error_response` | Which endpoints return errors, and how often | Fix the endpoints that fail most |
+| `external_api_call` | How slow and reliable outside services are | Add retries or change provider |
+| `cache_invalidated` | How often cached data is discarded | Adjust the time each response is kept |
+| `feature_flag_evaluated` | Which variant each user segment sees | Extend or withdraw a feature |
+| `bulk_import_started` | Which imports are launched and their size | Schedule large imports outside service hours |
+| `bulk_import_completed` | How many imported records fail | Correct the source file or the validation |
+| `inventory_reconciliation_started` | When each location counts its stock | Plan the counts by location |
+| `inventory_reconciliation_completed` | How far the count is from the recorded stock | Audit the locations with the largest differences |
+| `supplier_performance_updated` | How punctual and consistent each supplier is | Renew or replace a supplier (Lucía) |
+
+### 1.7 Summary
+
+`event-schemas.json` contracts 34 events: 6 mandatory and 28 identified opportunities.
+
+| Category | Mandatory | Identified |
+|---|---|---|
+| inventory_operations | 5 | 11 |
+| inventory_operations_security | 1 | 0 |
+| authentication | 0 | 3 |
+| authentication_security | 0 | 2 |
+| performance | 0 | 1 |
+| performance_reliability | 0 | 7 |
+| user_navigation | 0 | 4 |
+
+Another 8 events in this document are marked as candidates. They have a hypothesis but no schema, so they must not be emitted yet.
 
 ---
 
@@ -266,7 +303,7 @@ Every event must include this structure:
   "sessionId": "sess-unique-or-anonymous",
   "userId": "user-123-or-system-process",
   "event_type": "entity_action",
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "requestId": "req-correlation-id-for-tracing",
   "properties": {
     // event-specific fields (see allowlist per event)
@@ -293,24 +330,130 @@ Every event must include this structure:
 
 ```json
 {
-  "event_type": "inbound_order_created",
-  "description": "Triggered when an inbound order is registered in the system",
+  "event_type": "outbound_order_created",
+  "category": "inventory_operations",
+  "mandatory": true,
+  "description": "[MANDATORY] A location registers ingredient consumption in dish preparation. Waste has its own event",
   "contains_pii": false,
-  "contains_sensitive_data": true,
-  "sensitive_data_strategy": "Order IDs are anonymised in audit logs; supplier IDs are retained for procurement",
+  "contains_sensitive_data": false,
+  "sensitive_data_strategy": "none",
   "stream_or_batch": "batch",
   "batch_window": "hourly",
   "throttle_rule": "none",
   "properties": {
-    "orderId": {"type": "string", "required": true, "description": "Unique order identifier"},
-    "supplierId": {"type": "string", "required": true, "description": "Supplier ID"},
-    "locationId": {"type": "string", "required": true, "description": "COL-01 to COL-10, FLA-01 to FLA-04"},
-    "productCount": {"type": "integer", "required": true, "description": "Number of distinct products ordered"},
-    "totalQuantity": {"type": "integer", "required": true, "description": "Total units across all products"},
-    "totalCost": {"type": "number", "required": true, "description": "Total cost in supplier currency"}
+    "orderId": {
+      "type": "string",
+      "required": true,
+      "description": "Unique outbound order ID"
+    },
+    "productCount": {
+      "type": "integer",
+      "required": true,
+      "description": "Number of distinct products consumed"
+    },
+    "totalQuantity": {
+      "type": "number",
+      "required": true,
+      "description": "Total quantity consumed"
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "routine",
+        "urgent"
+      ],
+      "required": false,
+      "description": "Routine or emergency order"
+    },
+    "locationId": {
+      "type": "string",
+      "enum": [
+        "COL-01",
+        "COL-02",
+        "COL-03",
+        "COL-04",
+        "COL-05",
+        "COL-06",
+        "COL-07",
+        "COL-08",
+        "COL-09",
+        "COL-10",
+        "FLA-01",
+        "FLA-02",
+        "FLA-03",
+        "FLA-04"
+      ],
+      "required": true,
+      "description": "Brasaland location: COL-01 to COL-10 are inventory locations 1 to 10; FLA-01 to FLA-04 are 11 to 14"
+    },
+    "country": {
+      "type": "string",
+      "enum": [
+        "CO",
+        "US"
+      ],
+      "required": true,
+      "description": "Country of the location: COL-* is CO, FLA-* is US"
+    },
+    "currency": {
+      "type": "string",
+      "enum": [
+        "COP",
+        "USD"
+      ],
+      "required": true,
+      "description": "Local currency, never converted: COP in CO, USD in US"
+    },
+    "productCategory": {
+      "type": "string",
+      "enum": [
+        "protein",
+        "vegetable",
+        "sauce",
+        "beverage",
+        "packaging",
+        "cleaning"
+      ],
+      "required": true,
+      "description": "Product category of the telemetry briefing"
+    },
+    "productId": {
+      "type": "string",
+      "required": true,
+      "description": "Ingredient SKU"
+    },
+    "quantity": {
+      "type": "number",
+      "required": true,
+      "description": "Quantity in the unit of the ingredient"
+    },
+    "unit": {
+      "type": "string",
+      "enum": [
+        "kg",
+        "litre",
+        "unit"
+      ],
+      "required": true,
+      "description": "Unit of measure of the ingredient"
+    }
   },
-  "property_allowlist": ["orderId", "supplierId", "locationId", "productCount", "totalQuantity", "totalCost"],
-  "decision_enabled": "Procurement can track order-to-receipt time; measure supplier performance"
+  "property_allowlist": [
+    "orderId",
+    "productCount",
+    "totalQuantity",
+    "priority",
+    "locationId",
+    "country",
+    "currency",
+    "productCategory",
+    "productId",
+    "quantity",
+    "unit"
+  ],
+  "decision_enabled": "Felipe adjusts the automatic supplier order suggestion",
+  "classification": "mandatory",
+  "label": "MANDATORY"
 }
 ```
 
@@ -322,13 +465,12 @@ Every event must include this structure:
 
 **When to use:** Decision must be made within seconds; operational alert needed.
 
-**Events (8 total):**
+**Events (7, plus the immediate alert of `service_error_occurred`):**
 
 | Event | Latency Requirement | Reason |
 |-------|-------------------|--------|
 | `direct_stock_edit_rejected` | <100ms | Security/audit trail must capture immediately |
 | `stock_threshold_triggered` | <1s | Procurement team must be alerted to order emergency stock |
-| `stock_threshold_recovered` | <1s | Closes alert workflow |
 | `outbound_order_allocated` | <1s | Inventory visibility must be real-time |
 | `outbound_order_fulfilled` | <1s | Fulfillment tracking and delivery forecasting |
 | `user_login_failed` | <1s | Threshold-based alert for credential attacks (>3 fails/10min) |
@@ -341,33 +483,37 @@ Every event must include this structure:
 
 **When to use:** Trend analysis is sufficient; decision can wait until next batch window.
 
-**Events (24 total):**
+**Events (27):**
 
 | Event | Batch Window | Reason |
 |-------|--------------|--------|
 | `inbound_order_created` | Hourly | Procurement reviews daily; aggregates by supplier are sufficient |
 | `inbound_order_received` | Daily | Reconciliation happens daily |
-| `inbound_validation_failed` | Daily | Quality patterns emerge over days; daily digest |
-| `inbound_quantity_mismatch` | Daily | Disputes happen by end of day |
 | `outbound_order_created` | Hourly | Operations team needs hourly aggregates; Mariana answers "how many per day" |
 | `outbound_order_cancelled` | Daily | Root-cause analysis happens daily |
 | `stock_validation_failed` | Daily | Error patterns emerge daily |
 | `product_stock_query` | Hourly | Identify decision-critical products by daily trend |
-| `product_low_confidence_stock` | Daily | Data quality issues reviewed daily |
 | `user_login_successful` | Daily | Monitor location activity daily |
 | `session_created` | Hourly | Capacity planning by hourly trends |
 | `session_expired` | Daily | Security review of timeout patterns daily |
 | `permission_denied` | Daily | Access control audit by daily aggregates |
-| `credential_changed` | Daily | Compliance review daily |
 | `api_request_completed` | Hourly (percentiles) | Performance dashboards updated hourly |
 | `service_error_occurred` | Hourly alerts + daily digest | Real-time alert for critical errors; daily digest for root-cause analysis |
-| `resource_exhaustion_warning` | Stream (threshold) OR Hourly | Threshold-based immediate alert; hourly trend |
 | `page_viewed` | Hourly | Usage patterns by location/time, updated hourly |
 | `feature_clicked` | Daily | Feature adoption by daily trends |
 | `workflow_abandoned` | Daily | UX friction analysis by daily metrics |
-| `search_performed` | Daily | Search trends and feature requests by daily digest |
 | `report_generated` | Daily | Report usage by daily metrics |
-| `direct_stock_edit_attempted` | Stream (logging) | Real-time logging for immediate audit trail |
+| `stock_waste_registered` | Weekly | Waste is audited with weekly figures |
+| `ingredient_price_variance_detected` | Weekly | Prices are renegotiated weekly, not on each delivery |
+| `api_error_response` | Hourly | Hourly rates show a failing endpoint |
+| `bulk_import_started` | Hourly | Imports are reviewed after they finish |
+| `bulk_import_completed` | Hourly | Imports are reviewed after they finish |
+| `inventory_reconciliation_started` | Daily | Counts are planned by day |
+| `inventory_reconciliation_completed` | Daily | Differences are audited by day |
+| `supplier_performance_updated` | Weekly | Suppliers are compared by week |
+| `cache_invalidated` | Hourly | The time each response is kept is tuned with hourly rates |
+| `external_api_call` | Hourly | Hourly percentiles are enough to compare providers |
+| `feature_flag_evaluated` | Hourly | Adoption is read as a trend |
 
 ---
 
@@ -396,11 +542,9 @@ For `api_request_completed`, instead of capturing every request:
 
 | Event | Sensitive Field | Type | Handling |
 |-------|-----------------|------|----------|
-| `direct_stock_edit_attempted` | userId, timestamp | Audit log | Retained in secure audit log; anonymised in analytics |
 | `direct_stock_edit_rejected` | userId, timestamp | Audit log | Retained in secure audit log; anonymised in analytics |
 | `user_login_failed` | email/username attempted | Credentials | Never logged in full; only hash of username + count of fails |
 | `permission_denied` | userId, resource_id | Access pattern | Anonymised by default; retained for security audit only |
-| `credential_changed` | userId, old_hash, new_hash | Credentials | Only password hashes; original credentials never logged |
 
 ### 5.2 Anonymisation Strategies
 

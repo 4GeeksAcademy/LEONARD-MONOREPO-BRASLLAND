@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Brasaland Telemetry Event Schemas",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Complete schema definitions for all 34 telemetry events (5 mandatory) in the inventory system",
   "eventEnvelope": {
     "type": "object",
@@ -93,7 +93,7 @@
             "FLA-04"
           ],
           "required": true,
-          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
+          "description": "Brasaland location: COL-01 to COL-10 are inventory locations 1 to 10; FLA-01 to FLA-04 are 11 to 14"
         },
         "productCount": {
           "type": "integer",
@@ -117,7 +117,7 @@
             "USD"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+          "description": "Local currency, never converted: COP in CO, USD in US"
         },
         "country": {
           "type": "string",
@@ -126,22 +126,40 @@
             "US"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+          "description": "Country of the location: COL-* is CO, FLA-* is US"
         },
         "productCategory": {
           "type": "string",
           "enum": [
-            "carne",
-            "verduras_y_hortalizas",
-            "salsas_y_condimentos",
-            "bebidas",
+            "protein",
+            "vegetable",
+            "sauce",
+            "beverage",
             "packaging",
-            "productos_limpieza",
-            "lacteos",
-            "carbon_y_combustible"
+            "cleaning"
           ],
           "required": true,
-          "description": "Brasaland product category"
+          "description": "Product category of the telemetry briefing"
+        },
+        "productId": {
+          "type": "string",
+          "required": true,
+          "description": "Ingredient SKU"
+        },
+        "quantity": {
+          "type": "number",
+          "required": true,
+          "description": "Quantity in the unit of the ingredient"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "kg",
+            "litre",
+            "unit"
+          ],
+          "required": true,
+          "description": "Unit of measure of the ingredient"
         }
       },
       "property_allowlist": [
@@ -153,7 +171,10 @@
         "totalCost",
         "currency",
         "country",
-        "productCategory"
+        "productCategory",
+        "productId",
+        "quantity",
+        "unit"
       ],
       "decision_enabled": "Procurement can track order-to-receipt time; measure supplier performance; identify seasonal demand",
       "classification": "mandatory",
@@ -162,8 +183,8 @@
     {
       "event_type": "outbound_order_created",
       "category": "inventory_operations",
-      "mandatory": false,
-      "description": "[SELF-IDENTIFIED] A location places an outbound order (request for stock from warehouse)",
+      "mandatory": true,
+      "description": "[MANDATORY] A location registers ingredient consumption in dish preparation. Waste has its own event",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -176,20 +197,15 @@
           "required": true,
           "description": "Unique outbound order ID"
         },
-        "requestingLocationId": {
-          "type": "string",
-          "required": true,
-          "description": "Location placing the order"
-        },
         "productCount": {
           "type": "integer",
           "required": true,
-          "description": "Number of distinct products requested"
+          "description": "Number of distinct products consumed"
         },
         "totalQuantity": {
-          "type": "integer",
+          "type": "number",
           "required": true,
-          "description": "Total units requested"
+          "description": "Total quantity consumed"
         },
         "priority": {
           "type": "string",
@@ -197,37 +213,8 @@
             "routine",
             "urgent"
           ],
-          "required": true,
+          "required": false,
           "description": "Routine or emergency order"
-        }
-      },
-      "property_allowlist": [
-        "orderId",
-        "requestingLocationId",
-        "productCount",
-        "totalQuantity",
-        "priority"
-      ],
-      "decision_enabled": "Mariana can answer 'how many orders per day'; identify peak demand times; forecast capacity needs",
-      "classification": "self_identified",
-      "label": "SELF-IDENTIFIED"
-    },
-    {
-      "event_type": "stock_threshold_triggered",
-      "category": "inventory_operations",
-      "mandatory": true,
-      "description": "[MANDATORY] Stock for a product at a location falls below minimum threshold (ALERT EVENT)",
-      "contains_pii": false,
-      "contains_sensitive_data": false,
-      "sensitive_data_strategy": "none",
-      "stream_or_batch": "stream",
-      "batch_window": "N/A",
-      "throttle_rule": "one alert per product per location per 1 hour (prevent spam)",
-      "properties": {
-        "productId": {
-          "type": "string",
-          "required": true,
-          "description": "Product SKU"
         },
         "locationId": {
           "type": "string",
@@ -248,7 +235,114 @@
             "FLA-04"
           ],
           "required": true,
-          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
+          "description": "Brasaland location: COL-01 to COL-10 are inventory locations 1 to 10; FLA-01 to FLA-04 are 11 to 14"
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "CO",
+            "US"
+          ],
+          "required": true,
+          "description": "Country of the location: COL-* is CO, FLA-* is US"
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "COP",
+            "USD"
+          ],
+          "required": true,
+          "description": "Local currency, never converted: COP in CO, USD in US"
+        },
+        "productCategory": {
+          "type": "string",
+          "enum": [
+            "protein",
+            "vegetable",
+            "sauce",
+            "beverage",
+            "packaging",
+            "cleaning"
+          ],
+          "required": true,
+          "description": "Product category of the telemetry briefing"
+        },
+        "productId": {
+          "type": "string",
+          "required": true,
+          "description": "Ingredient SKU"
+        },
+        "quantity": {
+          "type": "number",
+          "required": true,
+          "description": "Quantity in the unit of the ingredient"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "kg",
+            "litre",
+            "unit"
+          ],
+          "required": true,
+          "description": "Unit of measure of the ingredient"
+        }
+      },
+      "property_allowlist": [
+        "orderId",
+        "productCount",
+        "totalQuantity",
+        "priority",
+        "locationId",
+        "country",
+        "currency",
+        "productCategory",
+        "productId",
+        "quantity",
+        "unit"
+      ],
+      "decision_enabled": "Felipe adjusts the automatic supplier order suggestion",
+      "classification": "mandatory",
+      "label": "MANDATORY"
+    },
+    {
+      "event_type": "stock_threshold_triggered",
+      "category": "inventory_operations",
+      "mandatory": true,
+      "description": "[MANDATORY] The stock of a product at a location falls below its configured minimum",
+      "contains_pii": false,
+      "contains_sensitive_data": false,
+      "sensitive_data_strategy": "none",
+      "stream_or_batch": "stream",
+      "batch_window": "N/A",
+      "throttle_rule": "one alert per product per location per 1 hour (prevent spam)",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "required": true,
+          "description": "Ingredient SKU"
+        },
+        "locationId": {
+          "type": "string",
+          "enum": [
+            "COL-01",
+            "COL-02",
+            "COL-03",
+            "COL-04",
+            "COL-05",
+            "COL-06",
+            "COL-07",
+            "COL-08",
+            "COL-09",
+            "COL-10",
+            "FLA-01",
+            "FLA-02",
+            "FLA-03",
+            "FLA-04"
+          ],
+          "required": true,
+          "description": "Brasaland location: COL-01 to COL-10 are inventory locations 1 to 10; FLA-01 to FLA-04 are 11 to 14"
         },
         "currentStock": {
           "type": "number",
@@ -272,7 +366,7 @@
             "US"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+          "description": "Country of the location: COL-* is CO, FLA-* is US"
         },
         "currency": {
           "type": "string",
@@ -281,22 +375,35 @@
             "USD"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+          "description": "Local currency, never converted: COP in CO, USD in US"
         },
         "productCategory": {
           "type": "string",
           "enum": [
-            "carne",
-            "verduras_y_hortalizas",
-            "salsas_y_condimentos",
-            "bebidas",
+            "protein",
+            "vegetable",
+            "sauce",
+            "beverage",
             "packaging",
-            "productos_limpieza",
-            "lacteos",
-            "carbon_y_combustible"
+            "cleaning"
           ],
           "required": true,
-          "description": "Brasaland product category"
+          "description": "Product category of the telemetry briefing"
+        },
+        "quantity": {
+          "type": "number",
+          "required": true,
+          "description": "Quantity of the exit that crossed the minimum"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "kg",
+            "litre",
+            "unit"
+          ],
+          "required": true,
+          "description": "Unit of measure of the ingredient"
         }
       },
       "property_allowlist": [
@@ -307,7 +414,9 @@
         "daysUntilStockout",
         "country",
         "currency",
-        "productCategory"
+        "productCategory",
+        "quantity",
+        "unit"
       ],
       "decision_enabled": "Procurement team is alerted to place emergency orders immediately; prevent service disruption",
       "classification": "mandatory",
@@ -349,12 +458,12 @@
             "FLA-04"
           ],
           "required": true,
-          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
+          "description": "Brasaland location: COL-01 to COL-10 are inventory locations 1 to 10; FLA-01 to FLA-04 are 11 to 14"
         },
         "productId": {
           "type": "string",
           "required": true,
-          "description": "Product targeted"
+          "description": "Ingredient SKU"
         },
         "attemptedQuantityChange": {
           "type": "integer",
@@ -384,7 +493,7 @@
             "US"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+          "description": "Country of the location: COL-* is CO, FLA-* is US"
         },
         "currency": {
           "type": "string",
@@ -393,22 +502,35 @@
             "USD"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+          "description": "Local currency, never converted: COP in CO, USD in US"
         },
         "productCategory": {
           "type": "string",
           "enum": [
-            "carne",
-            "verduras_y_hortalizas",
-            "salsas_y_condimentos",
-            "bebidas",
+            "protein",
+            "vegetable",
+            "sauce",
+            "beverage",
             "packaging",
-            "productos_limpieza",
-            "lacteos",
-            "carbon_y_combustible"
+            "cleaning"
           ],
           "required": true,
-          "description": "Brasaland product category"
+          "description": "Product category of the telemetry briefing"
+        },
+        "quantity": {
+          "type": "number",
+          "required": true,
+          "description": "Quantity change attempted (+ or -)"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "kg",
+            "litre",
+            "unit"
+          ],
+          "required": true,
+          "description": "Unit of measure of the ingredient"
         }
       },
       "property_allowlist": [
@@ -420,7 +542,9 @@
         "timestamp",
         "country",
         "currency",
-        "productCategory"
+        "productCategory",
+        "quantity",
+        "unit"
       ],
       "decision_enabled": "Security team audits unauthorized attempts; compliance verifies system enforces constraints; operations confirms no bypass possible",
       "classification": "mandatory",
@@ -847,7 +971,7 @@
         "productId": {
           "type": "string",
           "required": true,
-          "description": "Product SKU"
+          "description": "Ingredient SKU"
         },
         "locationId": {
           "type": "string",
@@ -868,22 +992,20 @@
             "FLA-04"
           ],
           "required": true,
-          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
+          "description": "Brasaland location: COL-01 to COL-10 are inventory locations 1 to 10; FLA-01 to FLA-04 are 11 to 14"
         },
         "productCategory": {
           "type": "string",
           "enum": [
-            "carne",
-            "verduras_y_hortalizas",
-            "salsas_y_condimentos",
-            "bebidas",
+            "protein",
+            "vegetable",
+            "sauce",
+            "beverage",
             "packaging",
-            "productos_limpieza",
-            "lacteos",
-            "carbon_y_combustible"
+            "cleaning"
           ],
           "required": true,
-          "description": "Brasaland product category"
+          "description": "Product category of the telemetry briefing"
         },
         "country": {
           "type": "string",
@@ -892,7 +1014,7 @@
             "US"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+          "description": "Country of the location: COL-* is CO, FLA-* is US"
         },
         "currency": {
           "type": "string",
@@ -901,12 +1023,12 @@
             "USD"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+          "description": "Local currency, never converted: COP in CO, USD in US"
         },
         "quantity": {
           "type": "number",
           "required": true,
-          "description": "Quantity of product wasted"
+          "description": "Quantity in the unit of the ingredient"
         },
         "cost": {
           "type": "number",
@@ -917,11 +1039,21 @@
           "type": "string",
           "enum": [
             "expired",
-            "kitchen error",
-            "theft"
+            "kitchen_error",
+            "theft_suspected"
           ],
           "required": true,
           "description": "Waste reason"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "kg",
+            "litre",
+            "unit"
+          ],
+          "required": true,
+          "description": "Unit of measure of the ingredient"
         }
       },
       "property_allowlist": [
@@ -932,7 +1064,8 @@
         "currency",
         "quantity",
         "cost",
-        "reason"
+        "reason",
+        "unit"
       ],
       "decision_enabled": "Operations can quantify weekly waste cost by location, product category, and reason.",
       "label": "MANDATORY"
@@ -942,7 +1075,7 @@
       "category": "inventory_operations",
       "mandatory": true,
       "classification": "mandatory",
-      "description": "[MANDATORY] An inbound ingredient price differs from its expected price.",
+      "description": "[MANDATORY] The unit price of an inbound order differs by more than 10% from the previous price for that product and supplier",
       "contains_pii": false,
       "contains_sensitive_data": false,
       "sensitive_data_strategy": "none",
@@ -953,7 +1086,7 @@
         "productId": {
           "type": "string",
           "required": true,
-          "description": "Product SKU"
+          "description": "Ingredient SKU"
         },
         "locationId": {
           "type": "string",
@@ -974,22 +1107,20 @@
             "FLA-04"
           ],
           "required": true,
-          "description": "Brasaland location ID: COL-01 to COL-10 or FLA-01 to FLA-04; numeric form pending confirmation"
+          "description": "Brasaland location: COL-01 to COL-10 are inventory locations 1 to 10; FLA-01 to FLA-04 are 11 to 14"
         },
         "productCategory": {
           "type": "string",
           "enum": [
-            "carne",
-            "verduras_y_hortalizas",
-            "salsas_y_condimentos",
-            "bebidas",
+            "protein",
+            "vegetable",
+            "sauce",
+            "beverage",
             "packaging",
-            "productos_limpieza",
-            "lacteos",
-            "carbon_y_combustible"
+            "cleaning"
           ],
           "required": true,
-          "description": "Brasaland product category"
+          "description": "Product category of the telemetry briefing"
         },
         "country": {
           "type": "string",
@@ -998,7 +1129,7 @@
             "US"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is CO; FLA-* is US"
+          "description": "Country of the location: COL-* is CO, FLA-* is US"
         },
         "currency": {
           "type": "string",
@@ -1007,7 +1138,7 @@
             "USD"
           ],
           "required": true,
-          "description": "Derived from locationId prefix: COL-* is COP; FLA-* is USD"
+          "description": "Local currency, never converted: COP in CO, USD in US"
         },
         "expectedPrice": {
           "type": "number",
@@ -1023,6 +1154,31 @@
           "type": "number",
           "required": true,
           "description": "Actual price minus expected price in currency"
+        },
+        "quantity": {
+          "type": "number",
+          "required": true,
+          "description": "Quantity in the unit of the ingredient"
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "kg",
+            "litre",
+            "unit"
+          ],
+          "required": true,
+          "description": "Unit of measure of the ingredient"
+        },
+        "supplierId": {
+          "type": "string",
+          "required": true,
+          "description": "Supplier directory ID, or the supplier name when it is not in the directory"
+        },
+        "orderId": {
+          "type": "string",
+          "required": true,
+          "description": "Inbound order that carried the new price"
         }
       },
       "property_allowlist": [
@@ -1033,7 +1189,11 @@
         "currency",
         "expectedPrice",
         "actualPrice",
-        "variance"
+        "variance",
+        "quantity",
+        "unit",
+        "supplierId",
+        "orderId"
       ],
       "decision_enabled": "Procurement can investigate weekly ingredient price changes by location and product category.",
       "label": "MANDATORY"
