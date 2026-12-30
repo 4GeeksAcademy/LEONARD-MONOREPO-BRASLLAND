@@ -25,4 +25,4 @@ I would build an **Operations + Executive Insight Agent** for Brasaland. The age
 - Codespaces access: **Confirmed in this session** (repository opens and commands run successfully).
 - Repository environment load: **Confirmed** (files, terminal, and service setup are working).
 - GitHub account connected to 4Geeks: **Pending manual confirmation by student on 4Geeks platform settings**.
-- Repository URL to submit: https://github.com/4GeeksAcademy/LEONARD-PROJECT-MILESSTONE
+- Repository URL to submit: https://github.com/4GeeksAcademy/LEONARD-MONOREPO-BRASLLAND
