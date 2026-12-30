@@ -38,3 +38,7 @@ htmlcov/
 packages/shared/node_modules/
 uis/talent-pipeline-tracker/test-results/
 uis/talent-pipeline-tracker/playwright-report/
+
+# Nightly telemetry exports
+data/raw/telemetry_*.csv
+data/raw/telemetry_*.csv.partial
