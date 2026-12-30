@@ -1,197 +1,159 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Brasaland Digital | Modern Operations for 14 Restaurants</title>
-    <meta
-      name="description"
-      content="Brasaland Digital helps a 14-location restaurant chain unify operations, customer data, and real-time decision-making across Colombia and Florida."
-    />
-    <script src="https://cdn.tailwindcss.com"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Brasaland | Grilled food in Colombia and the United States</title>
+    <meta name="description" content="Brasaland serves grilled meats at 14 locations in Colombia and Florida since 2008. Join Brasa Points and earn points with every visit." />
+    <meta name="theme-color" content="#7c2d12" />
+    <meta property="og:title" content="Brasaland | The taste of the grill, in every bite" />
+    <meta property="og:description" content="14 locations in Colombia and the United States, one passion for quality and flavor." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="assets/site.css" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "Restaurant",
         "name": "Brasaland",
-        "url": "https://example.com",
+        "description": "Grilled food restaurant chain in Colombia and the United States",
+        "url": "https://brasaland.com",
         "foundingDate": "2008",
-        "description": "Grilled food restaurant chain operating in Colombia and Florida, modernizing operations with Brasaland Digital.",
-        "numberOfEmployees": "115",
-        "areaServed": ["Colombia", "Florida"],
-        "address": {
-          "@type": "PostalAddress",
-          "addressLocality": "Medellin",
-          "addressCountry": "CO"
-        }
+        "servesCuisine": "Grilled food, Colombian cuisine",
+        "priceRange": "$$",
+        "address": [
+          { "@type": "PostalAddress", "addressCountry": "CO", "addressLocality": "Medellín", "addressRegion": "Antioquia" },
+          { "@type": "PostalAddress", "addressCountry": "US", "addressLocality": "Miami", "addressRegion": "FL" }
+        ],
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "telephone": "+57-4-123-4567",
+          "contactType": "customer service",
+          "availableLanguage": ["English"]
+        },
+        "sameAs": ["https://instagram.com/brasaland", "https://facebook.com/brasaland"]
       }
     </script>
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased">
-    <a
-      href="#main-content"
-      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-900"
-      >Skip to content</a
-    >
+  <body class="bg-white text-stone-900 antialiased">
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:font-semibold">Skip to content</a>
 
-    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur" role="banner">
-      <div class="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-        <div class="flex items-center gap-3">
-          <div
-            class="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-600 text-sm font-black text-white"
-            aria-hidden="true"
-          >
-            BR
-          </div>
-          <div>
-            <p class="text-lg font-black tracking-tight">Brasaland Digital</p>
-            <p class="text-xs text-slate-500">14 locations | Colombia + Florida</p>
-          </div>
-        </div>
-
+    <header id="home" class="border-b border-stone-200 bg-white">
+      <div class="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <a href="index.html" class="text-2xl font-black tracking-tight text-orange-900">Brasaland</a>
         <nav aria-label="Primary navigation">
-          <ul class="flex items-center gap-4 text-sm font-medium sm:gap-6">
-            <li>
-              <a href="project-shell.html" class="text-slate-700 transition hover:text-orange-600">Milestone Navigator</a>
-            </li>
-            <li><a href="#solution" class="text-slate-700 transition hover:text-orange-600">Solution</a></li>
-            <li><a href="#departments" class="text-slate-700 transition hover:text-orange-600">Departments</a></li>
-            <li><a href="#impact" class="text-slate-700 transition hover:text-orange-600">Impact</a></li>
-            <li>
-              <a
-                href="application.html"
-                class="rounded-full bg-orange-600 px-4 py-2 text-white transition hover:bg-orange-700"
-                aria-label="Open digital transformation application form"
-                >Apply now</a
-              >
-            </li>
+          <ul class="flex flex-wrap gap-x-5 gap-y-1 font-medium">
+            <li><a href="#home" class="inline-block py-2 hover:text-orange-800 hover:underline">Home</a></li>
+            <li><a href="#locations" class="inline-block py-2 hover:text-orange-800 hover:underline">Locations</a></li>
+            <li><a href="#menu" class="inline-block py-2 hover:text-orange-800 hover:underline">Menu</a></li>
+            <li><a href="#brasa-points" class="inline-block py-2 hover:text-orange-800 hover:underline">Brasa Points</a></li>
+            <li><a href="#contact" class="inline-block py-2 hover:text-orange-800 hover:underline">Contact</a></li>
           </ul>
         </nav>
       </div>
     </header>
 
     <main id="main-content">
-      <section class="relative overflow-hidden bg-slate-900" aria-labelledby="hero-title">
-        <div class="absolute -left-20 top-0 h-72 w-72 rounded-full bg-orange-500/30 blur-3xl" aria-hidden="true"></div>
-        <div class="absolute -right-16 bottom-0 h-72 w-72 rounded-full bg-cyan-400/20 blur-3xl" aria-hidden="true"></div>
-
-        <div class="mx-auto grid w-full max-w-7xl gap-8 px-4 py-16 sm:px-6 md:py-20 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-24">
-          <article class="relative z-10">
-            <p class="inline-flex rounded-full border border-orange-300/30 bg-orange-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-orange-200">
-              Established company, digital growth phase
-            </p>
-            <h1 id="hero-title" class="mt-5 text-3xl font-black leading-tight text-white sm:text-4xl lg:text-5xl">
-              Keep the Brasaland flavor.
-              <span class="text-orange-300">Modernize every operation.</span>
-            </h1>
-            <p class="mt-5 max-w-xl text-sm leading-relaxed text-slate-200 sm:text-base">
-              Brasaland has grown from one family location to a two-country chain. Brasaland Digital unifies location sales,
-              ingredient planning, loyalty data, and executive reporting so decisions are based on live metrics, not delayed PDFs.
-            </p>
-            <div class="mt-7 flex flex-col gap-3 sm:flex-row">
-              <a
-                href="application.html"
-                class="inline-flex items-center justify-center rounded-full bg-orange-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-orange-400"
-                >Start your department request</a
-              >
-              <a
-                href="#impact"
-                class="inline-flex items-center justify-center rounded-full border border-slate-600 px-5 py-3 text-sm font-bold text-slate-100 transition hover:border-slate-500 hover:bg-slate-800"
-                >See expected outcomes</a
-              >
-            </div>
-          </article>
-
-          <figure class="relative z-10">
-            <img
-              src="https://images.unsplash.com/photo-1555992336-fb0d29498b13?auto=format&fit=crop&w=1200&q=80"
-              alt="Restaurant team coordinating orders and kitchen service during peak hours"
-              class="h-72 w-full rounded-2xl object-cover shadow-2xl shadow-slate-950/40 sm:h-80 lg:h-full"
-            />
-          </figure>
+      <section class="bg-orange-950 text-white" aria-labelledby="hero-title">
+        <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24 lg:py-32">
+          <h1 id="hero-title" class="max-w-3xl text-4xl font-black leading-tight text-balance sm:text-5xl lg:text-6xl">The taste of the grill, in every bite</h1>
+          <p class="mt-6 max-w-2xl text-lg text-orange-100 sm:text-xl">Since 2008 serving the best grilled meats in Colombia and the United States. 14 locations, one passion for quality and flavor.</p>
+          <a href="application.html" class="mt-8 inline-block rounded-lg bg-amber-400 px-6 py-3 text-lg font-bold text-stone-950 hover:bg-amber-300 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white">Join Brasa Points</a>
         </div>
       </section>
 
-      <section id="solution" class="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 md:py-16 lg:px-8">
-        <h2 class="text-2xl font-black tracking-tight sm:text-3xl">What Brasaland Digital Delivers</h2>
-        <p class="mt-3 max-w-3xl text-sm leading-relaxed text-slate-600 sm:text-base">
-          A mobile-first, data-first operating layer for the entire chain: from location supervisors and procurement to marketing and executive leadership.
-        </p>
-
-        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 class="text-lg font-bold">Real-time Operations Visibility</h3>
-            <p class="mt-2 text-sm text-slate-600">
-              Live sales by location, inactivity alerts during opening hours, and centralized view of COP and USD performance.
-            </p>
-          </article>
-          <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 class="text-lg font-bold">Smarter Supplier Decisions</h3>
-            <p class="mt-2 text-sm text-slate-600">
-              Historical price tracking, purchase consolidation, and warning signals when material costs rise unexpectedly.
-            </p>
-          </article>
-          <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:col-span-2 lg:col-span-1">
-            <h3 class="text-lg font-bold">Executive AI Insights</h3>
-            <p class="mt-2 text-sm text-slate-600">
-              Natural-language business questions, weekly auto-reports, and actionable summaries for growth decisions.
-            </p>
-          </article>
+      <section class="mx-auto grid max-w-6xl items-center gap-8 px-4 py-14 sm:px-6 md:grid-cols-2 md:gap-12 md:py-20" aria-labelledby="story-title">
+        <div>
+          <h2 id="story-title" class="text-3xl font-black sm:text-4xl">Our Story</h2>
+          <p class="mt-5 text-lg leading-relaxed text-stone-700">Founded in Medellín in 2008, Brasaland began as a family dream: sharing the authentic taste of grilled meat with consistent quality and warm service. Today we are 14 restaurants in two countries, but we maintain the same recipe for success: fresh products, traditional techniques, and passion for every dish we serve.</p>
         </div>
+        <img src="assets/grill.jpg" width="600" height="900" loading="lazy" alt="Grilled skewers, sausage, chops and vegetables on a wooden board with bowls of sauce" class="h-80 w-full rounded-lg object-cover md:h-112" />
       </section>
 
-      <section id="departments" class="bg-white py-14 md:py-16" aria-labelledby="departments-title">
-        <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <h2 id="departments-title" class="text-2xl font-black tracking-tight sm:text-3xl">Built for Brasaland Departments</h2>
-          <div class="mt-8 grid gap-5 md:grid-cols-2">
-            <article class="rounded-2xl border border-slate-200 p-5">
-              <h3 class="text-lg font-bold">Restaurant Operations + Technology</h3>
-              <p class="mt-2 text-sm text-slate-600">
-                Connect location-level POS events and telemetry to one API so supervisors can react to service disruptions, sales drops, and stock risks in real time.
-              </p>
+      <section class="bg-stone-100" aria-labelledby="unique-title">
+        <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20">
+          <h2 id="unique-title" class="text-3xl font-black sm:text-4xl">What Makes Us Unique</h2>
+          <div class="mt-8 grid gap-8 md:grid-cols-3">
+            <article>
+              <h3 class="text-xl font-bold text-orange-900">Consistent Quality</h3>
+              <ul class="mt-3 list-disc space-y-2 pl-5 text-stone-700"><li>Same recipes and standards in all locations</li><li>Fresh ingredients selected daily</li></ul>
             </article>
-            <article class="rounded-2xl border border-slate-200 p-5">
-              <h3 class="text-lg font-bold">Marketing + Executive Direction</h3>
-              <p class="mt-2 text-sm text-slate-600">
-                Replace anonymous stamp-card behavior with digital customer intelligence that powers campaign decisions and personalized product recommendations.
-              </p>
+            <article>
+              <h3 class="text-xl font-bold text-orange-900">Warm Experience</h3>
+              <ul class="mt-3 list-disc space-y-2 pl-5 text-stone-700"><li>Friendly and attentive service</li><li>Family atmosphere on every visit</li></ul>
+            </article>
+            <article>
+              <h3 class="text-xl font-bold text-orange-900">Speed</h3>
+              <ul class="mt-3 list-disc space-y-2 pl-5 text-stone-700"><li>Your food ready in minutes</li><li>Without sacrificing flavor or quality</li></ul>
             </article>
           </div>
         </div>
       </section>
 
-      <section id="impact" class="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 md:py-16 lg:px-8" aria-labelledby="impact-title">
-        <h2 id="impact-title" class="text-2xl font-black tracking-tight sm:text-3xl">How It Works</h2>
-        <ol class="mt-7 grid gap-4 md:grid-cols-3">
-          <li class="rounded-2xl bg-slate-900 p-5 text-slate-100">
-            <p class="text-xs font-bold uppercase tracking-wider text-orange-300">Step 1</p>
-            <h3 class="mt-2 text-lg font-bold">Department Application</h3>
-            <p class="mt-2 text-sm text-slate-300">Each team submits a request with location, challenge type, urgency, and expected business impact.</p>
-          </li>
-          <li class="rounded-2xl bg-slate-900 p-5 text-slate-100">
-            <p class="text-xs font-bold uppercase tracking-wider text-orange-300">Step 2</p>
-            <h3 class="mt-2 text-lg font-bold">AI-Prioritized Backlog</h3>
-            <p class="mt-2 text-sm text-slate-300">Requests are validated and grouped to maximize multi-location impact across Colombia and Florida.</p>
-          </li>
-          <li class="rounded-2xl bg-slate-900 p-5 text-slate-100">
-            <p class="text-xs font-bold uppercase tracking-wider text-orange-300">Step 3</p>
-            <h3 class="mt-2 text-lg font-bold">Measurable Deployment</h3>
-            <p class="mt-2 text-sm text-slate-300">Dashboards, automations, and alerts launch with clear KPIs for adoption, speed, and revenue effect.</p>
-          </li>
-        </ol>
+      <section id="menu" class="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20" aria-labelledby="menu-title">
+        <h2 id="menu-title" class="text-3xl font-black sm:text-4xl">Menu</h2>
+        <ul class="mt-6 grid gap-x-10 text-lg sm:grid-cols-2">
+          <li class="border-b border-stone-200 py-3">Grilled Sirloin (Lomo a la Brasa)</li>
+          <li class="border-b border-stone-200 py-3">Brasaland BBQ Ribs</li>
+          <li class="border-b border-stone-200 py-3">Classic Grilled Chicken</li>
+          <li class="border-b border-stone-200 py-3">Tropical Salad</li>
+          <li class="border-b border-stone-200 py-3">Corn Arepa</li>
+        </ul>
+        <p class="mt-6 text-stone-700">Do you have an allergy? Tell our team before you order.</p>
+        <p class="mt-6 rounded-lg bg-amber-100 p-5 text-lg font-semibold text-stone-900">Want to place an order? Call your favorite location or visit us directly. Online ordering coming soon!</p>
+      </section>
+
+      <section id="locations" class="bg-stone-100" aria-labelledby="locations-title">
+        <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20">
+          <h2 id="locations-title" class="text-3xl font-black sm:text-4xl">Our Locations</h2>
+          <div class="mt-8 grid gap-8 md:grid-cols-2">
+            <article class="rounded-lg bg-white p-6">
+              <h3 class="text-2xl font-bold text-orange-900">Colombia</h3>
+              <p class="mt-3 text-lg">10 restaurants in Medellín, Bogotá and Cali</p>
+              <p class="mt-1 text-stone-700">Hours: Mon-Sun 11:00 AM - 10:00 PM</p>
+            </article>
+            <article class="rounded-lg bg-white p-6">
+              <h3 class="text-2xl font-bold text-orange-900">United States (Florida)</h3>
+              <p class="mt-3 text-lg">4 restaurants in Miami and Orlando</p>
+              <p class="mt-1 text-stone-700">Hours: Mon-Sun 11:00 AM - 10:00 PM</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="brasa-points" class="bg-orange-900 text-white" aria-labelledby="points-title">
+        <div class="mx-auto grid max-w-6xl gap-8 px-4 py-14 sm:px-6 md:grid-cols-2 md:items-center md:py-20">
+          <div>
+            <h2 id="points-title" class="text-3xl font-black sm:text-4xl">Brasa Points</h2>
+            <h3 class="mt-4 text-xl font-semibold text-amber-200">Earn points with every visit</h3>
+            <a href="application.html" class="mt-6 inline-block rounded-lg bg-amber-400 px-6 py-3 text-lg font-bold text-stone-950 hover:bg-amber-300 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white">Register for Brasa Points</a>
+          </div>
+          <ul class="list-disc space-y-3 pl-5 text-lg">
+            <li>Accumulate 1 point for every $10,000 COP or $5 USD</li>
+            <li>Redeem your points for discounts and free dishes</li>
+            <li>Exclusive offers for members</li>
+            <li>100% digital registration - no more paper cards!</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="contact" class="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20" aria-labelledby="contact-title">
+        <h2 id="contact-title" class="text-3xl font-black sm:text-4xl">Contact</h2>
+        <address class="mt-6 grid gap-6 text-lg not-italic sm:grid-cols-3">
+          <p><span class="block font-bold">Email</span><a href="mailto:hello@brasaland.com" class="inline-block py-1 underline hover:text-orange-800">hello@brasaland.com</a></p>
+          <p><span class="block font-bold">Colombia</span><a href="tel:+5741234567" class="inline-block py-1 underline hover:text-orange-800">+57 4 123 4567</a></p>
+          <p><span class="block font-bold">Florida</span><a href="tel:+13051234567" class="inline-block py-1 underline hover:text-orange-800">+1 305 123 4567</a></p>
+        </address>
       </section>
     </main>
 
-    <footer class="border-t border-slate-200 bg-slate-100" role="contentinfo">
-      <div class="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 text-sm text-slate-700 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-        <div>
-          <p class="font-bold">Brasaland Digital</p>
-          <p>Medellin HQ + Miami Operations Office</p>
-        </div>
-        <div class="flex flex-col gap-1 text-slate-600 md:text-right">
-          <a href="mailto:digital@brasaland.example" class="transition hover:text-orange-600">digital@brasaland.example</a>
-          <a href="tel:+573001112233" class="transition hover:text-orange-600">+57 300 111 2233</a>
-        </div>
+    <footer class="bg-stone-900 text-stone-200">
+      <div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <p>© 2025 Brasaland. All rights reserved.</p>
+        <ul class="flex gap-6">
+          <li><a href="https://instagram.com/brasaland" class="inline-block py-2 underline hover:text-white">Instagram</a></li>
+          <li><a href="https://facebook.com/brasaland" class="inline-block py-2 underline hover:text-white">Facebook</a></li>
+        </ul>
       </div>
     </footer>
   </body>
