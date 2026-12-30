@@ -3,29 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Weekly Business Performance | Brasaland Digital</title>
-    <link rel="stylesheet" href="../styles.css" />
-    <link rel="stylesheet" href="../directory.css" />
-  </head>
-  <body>
-    <main class="workspace reporting-page">
-      <h1>Weekly Location Cost &amp; Waste Report</h1>
-      <p id="reporting-period">Loading reporting period...</p>
-      <p id="reporting-status" role="status" aria-live="polite"></p>
-      <p id="reporting-error" role="alert" hidden></p>
-      <section id="reporting-content" hidden>
-        <section>
-          <h2>Colombia - COP</h2>
-          <div id="cop-location-table"></div>
-          <div id="cop-kpi-summary"></div>
-        </section>
-        <section>
-          <h2>Florida - USD</h2>
-          <div id="usd-location-table"></div>
-          <div id="usd-kpi-summary"></div>
-        </section>
-      </section>
-    </main>
+    <title>Weekly Location Cost &amp; Waste Report | Brasaland Digital</title>
+    <link rel="stylesheet" href="/backoffice/reporting.css" />
+    <link rel="stylesheet" href="/backoffice/styles.css" />
+    <link rel="stylesheet" href="/backoffice/directory.css" />
+    <link rel="stylesheet" href="/backoffice/inventory-layout.css" />
     <script type="module" src="/backoffice/reporting.js"></script>
+  </head>
+  <body hidden>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <aside class="sidebar">
+      <a class="brand" href="/backoffice/" aria-label="Brasaland Digital home"><span class="brand-mark"><i data-lucide="flame" aria-hidden="true"></i></span><span><strong>brasaland<span class="brand-dot">.</span></strong><small>DIGITAL / BACKOFFICE</small></span></a>
+      <p class="nav-heading">WORKSPACE</p>
+      <nav aria-label="Application menu">
+        <a href="/backoffice/incidents/" class="nav-link">Incident manager</a>
+        <a href="/backoffice/" class="nav-link">Incident analysis</a>
+        <a href="/backoffice/suppliers/" class="nav-link">Supplier directory</a>
+        <a href="/backoffice/inventory/products" class="nav-link">Inventory</a>
+        <a href="/" class="nav-link">Talent pipeline</a>
+        <a href="/account/profile" class="nav-link">My profile</a>
+        <button id="logout" class="nav-link" type="button">Log out</button>
+              <a href="/backoffice/reporting/" class="nav-link active" aria-current="page">Weekly reporting</a>
+        <a href="/backoffice/telemetry/" class="nav-link">System health</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="restaurant-image" role="img" aria-label="Grilled food on a restaurant table"></div><p class="network-label">ONE CHAIN. TWO MARKETS.</p><p class="network-detail">Colombia <span>/</span> Florida</p><div class="sidebar-foot"><i data-lucide="map-pin" aria-hidden="true"></i><span>14 locations</span></div></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><p>Operations / Weekly report</p><span class="team-label">Brasaland Digital</span></header>
+      <main id="main-content">
+        <div class="page-heading"><div><p class="eyebrow">OPERATIONS / WEEKLY REPORT</p><h1>Weekly Location Cost &amp; Waste Report</h1></div></div>
+        <p id="reporting-period"></p>
+        <p id="reporting-status" role="status" aria-live="polite">Loading report...</p>
+        <p id="reporting-error" class="error-message" role="alert" hidden></p>
+        <div id="reporting-content" hidden></div>
+        <footer class="main-footer"><span>BRASALAND DIGITAL</span><span>Operations / Weekly report</span></footer>
+      </main>
+    </div>
   </body>
 </html>
