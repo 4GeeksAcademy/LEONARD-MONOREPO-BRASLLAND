@@ -1,42 +1,41 @@
-# Milestone 2 - Brasaland TypeScript Logic
+# Milestone 2: restaurant operations logic
 
-This module contains Milestone 2 logic in TypeScript with explicit types and pure functions.
+Typed, pure functions for sales, waste and location performance. Names, fields and rules come from the briefing in
+`content/contexts/02-coding-fundamentals`.
 
-## Features implemented
-
-- Context-based interfaces for Brasaland entities
-- Filtering by one or multiple criteria
-- Sorting ascending/descending and by multiple fields
-- Linear search on unsorted arrays
-- Binary search on sorted arrays
-- Aggregation reports (counts, totals, averages, max, min)
-- Business validations based on Brasaland context rules
+| File | Responsibility |
+|---|---|
+| `src/types/index.ts` | Entities |
+| `src/utils/collections.ts` | Filters and sorting |
+| `src/utils/search.ts` | Linear and binary search |
+| `src/utils/transformations.ts` | Revenue, margin, currency, scores and reports |
+| `src/utils/validations.ts` | Business rules |
+| `src/data/sampleData.ts` | Sample data of the briefing |
 
 ## Commands
 
-Install dependencies:
-
 ```bash
-cd components/milestone2
 npm install
 ```
 
-Type check without emitting files:
-
 ```bash
-npx tsc --noEmit
+npm run typecheck
 ```
 
-Build:
-
 ```bash
-npm run build
+npm test
 ```
 
-Serve manual test page in Codespaces:
-
 ```bash
-npx --yes serve . -l 3000
+npm run serve
 ```
 
-Then open port 3000 and go to `/index.html`.
+The last one serves `index.html`, a page with a button per operation. It uses `dist/`, so run `npm run build` after a change.
+
+## Decisions the briefing leaves open
+
+- Operating days are counted from 1 January of `openingYear`. Functions that depend on the date accept `today` as a
+  last optional argument, so the same input always gives the same result.
+- `filterSalesByDateRange` compares exact instants. To include a whole last day, pass its final moment.
+- A location that sells below cost has a negative margin, and scores 0 in that part.
+- Sales of an item missing from the menu are left out of the margin, because their cost is unknown.

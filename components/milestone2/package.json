@@ -7,6 +7,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.json",
     "dev": "npm run build -- --watch",
+    "test": "npm run build && node --test",
     "serve": "npx --yes serve . -l 3000"
   },
   "devDependencies": {
