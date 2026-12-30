@@ -1,191 +1,190 @@
-import os
-import tempfile
-import unittest
-from datetime import datetime, timezone
-from pathlib import Path
-from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, SQLModel, create_engine
 from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine, select
 
+from scripts.seed_inventory import INGREDIENTS, seed_inventory
 from services.api.app.database import get_db
-from services.api.app.models import IngredientEntry
-from services.api.auth import Role, User, get_current_user, require_authentication
-from services.api.main import app
+from services.api.app.main import app
+from services.api.app.models import Ingredient, IngredientEntry, IngredientExit
+
+BRISKET = {
+    "name": "Beef brisket", "sku": "TEST-BEEF-001", "unit": "kg", "category": "meat", "country": "CO",
+}
 
 
-class InventoryTests(unittest.TestCase):
-    def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
-        self.environment = patch.dict(os.environ, {
-            "JWT_SECRET_KEY": "test-secret-for-inventory-test-only-0123456789",
-            "AUTH_DB_PATH": str(Path(self.directory.name) / "auth.json"),
-            "SUPPLIERS_DB_PATH": str(Path(self.directory.name) / "suppliers.json"),
-        })
-        self.environment.start()
-        self.engine = create_engine(
-            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool,
-        )
+@pytest.fixture
+def engine():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    with engine.connect() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+    SQLModel.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
 
-        @event.listens_for(self.engine, "connect")
-        def enable_foreign_keys(connection, _):
-            cursor = connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.close()
 
-        SQLModel.metadata.create_all(self.engine)
-        self.user_id = str(uuid4())
-        user = User(
-            id=self.user_id,
-            email="inventory@example.com",
-            is_active=True,
-            role=Role.user,
-            created_at=datetime.now(timezone.utc),
-            hashed_password="not-used-by-test",
-        )
-        app.dependency_overrides[get_db] = self.get_session
-        app.dependency_overrides[get_current_user] = lambda: user
-        app.dependency_overrides[require_authentication] = lambda: user
-        self.client = TestClient(app)
-        self.client.__enter__()
+@pytest.fixture
+def client(monkeypatch, tmp_path, engine):
+    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-not-for-production-123456")
+    monkeypatch.setenv("AUTH_DB_PATH", str(tmp_path / "auth.json"))
+    monkeypatch.setenv("SUPPLIERS_DB_PATH", str(tmp_path / "suppliers.json"))
+    monkeypatch.setattr("services.api.app.main.engine", None)
 
-    def tearDown(self):
-        self.client.__exit__(None, None, None)
-        app.dependency_overrides.clear()
-        self.engine.dispose()
-        self.environment.stop()
-        self.directory.cleanup()
-
-    def get_session(self):
-        with Session(self.engine) as session:
+    def session():
+        with Session(engine) as session:
             yield session
 
-    def test_location_stock_and_order_audit(self):
-        ingredient_response = self.client.post("/inventory/products", json={
-            "name": "Ground beef",
-            "sku": "ING-BEEF-001",
-            "category": "carne",
-            "unit": "kg",
-        })
-        self.assertEqual(ingredient_response.status_code, 201, ingredient_response.text)
-        ingredient = ingredient_response.json()
-        ingredient_id = ingredient["id"]
-        self.assertEqual(ingredient["current_stock"], 0)
-        self.assertIsNone(self.client.get(
-            f"/inventory/products/{ingredient_id}", params={"location_id": "COL-01"},
-        ).json()["daysUntilStockout"])
-        self.assertEqual(self.client.post("/inventory/products", json={
-            "name": "Direct stock edit",
-            "sku": "ING-BEEF-002",
-            "category": "carne",
-            "unit": "kg",
-            "current_stock": 100,
-        }).status_code, 422)
+    monkeypatch.setitem(app.dependency_overrides, get_db, session)
+    with TestClient(app) as client:
+        credentials = {"email": "supervisor@example.com", "password": "Correct-password-123"}
+        client.user_id = client.post("/users", json=credentials).json()["id"]
+        token = client.post("/auth/login", json=credentials).json()["access_token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        yield client
 
-        for location_id, quantity in (("COL-01", "10"), ("FLA-01", "3")):
-            inbound = self.client.post("/inventory/orders/inbound", json={
-                "ingredient_id": ingredient_id,
-                "location_id": location_id,
-                "quantity": quantity,
-                "unit_price": 4.25,
-                "supplier_id": "supplier-test-01",
-            })
-            self.assertEqual(inbound.status_code, 201, inbound.text)
-            self.assertEqual(inbound.json()["user_uuid"], self.user_id)
-            self.assertEqual(inbound.json()["unit_price"], 4.25)
-            self.assertEqual(inbound.json()["supplier_id"], "supplier-test-01")
-            self.assertIsNone(inbound.json()["expected_unit_price"])
 
-        fractional = self.client.post("/inventory/orders/inbound", json={
-            "ingredient_id": ingredient_id, "location_id": "COL-01", "quantity": "0.5",
-            "unit_price": 4.5, "supplier_id": "supplier-test-01",
-        })
-        self.assertEqual(fractional.status_code, 201, fractional.text)
-        self.assertEqual(fractional.json()["quantity"], 0.5)
-        self.assertEqual(fractional.json()["expected_unit_price"], 4.25)
+@pytest.fixture
+def ingredient(client):
+    response = client.post("/inventory/products", json=BRISKET)
+    assert response.status_code == 201, response.text
+    return response.json()
 
-        outbound = self.client.post("/inventory/orders/outbound", json={
-            "ingredient_id": ingredient_id,
-            "location_id": "COL-01",
-            "quantity": "6",
-        })
-        self.assertEqual(outbound.status_code, 201, outbound.text)
-        self.assertEqual(outbound.json()["user_uuid"], self.user_id)
-        self.assertEqual(self.client.get(
-            f"/inventory/products/{ingredient_id}", params={"location_id": "COL-01"},
-        ).json()["current_stock"], 4.5)
-        self.assertEqual(self.client.get(
-            f"/inventory/products/{ingredient_id}", params={"location_id": "FLA-01"},
-        ).json()["current_stock"], 3)
-        self.assertEqual(self.client.get(
-            "/inventory/products", params={"location_id": "COL-01"},
-        ).json()[0]["current_stock"], 4.5)
-        ingredient_status = self.client.get(
-            f"/inventory/products/{ingredient_id}", params={"location_id": "COL-01"},
-        ).json()
-        self.assertAlmostEqual(ingredient_status["daysUntilStockout"], 22.5)
-        self.assertEqual(ingredient_status["category"], "carne")
-        waste_without_price = self.client.post("/inventory/orders/outbound", json={
-            "ingredient_id": ingredient_id, "location_id": "COL-01", "quantity": "1",
-            "waste_reason": "expired",
-        })
-        self.assertEqual(waste_without_price.status_code, 422)
-        waste = self.client.post("/inventory/orders/outbound", json={
-            "ingredient_id": ingredient_id, "location_id": "COL-01", "quantity": "1",
-            "unit_price": 4.25, "waste_reason": "expired",
-        })
-        self.assertEqual(waste.status_code, 201, waste.text)
-        self.assertEqual(waste.json()["waste_reason"], "expired")
-        self.assertEqual(waste.json()["unit_price"], 4.25)
-        history = self.client.get("/inventory/orders").json()
-        waste_history = next(order for order in history if order["id"] == waste.json()["id"])
-        self.assertEqual(waste_history["waste_reason"], "expired")
-        self.assertEqual(waste_history["unit_price"], 4.25)
-        self.assertEqual(self.client.get(
-            f"/inventory/products/{ingredient_id}", params={"location_id": "COL-01"},
-        ).json()["current_stock"], 3.5)
 
-        rejected = self.client.post("/inventory/orders/outbound", json={
-            "ingredient_id": ingredient_id,
-            "location_id": "COL-01",
-            "quantity": "4",
-        })
-        self.assertEqual(rejected.status_code, 400)
-        self.assertIn("Insufficient stock at COL-01", rejected.json()["detail"])
+def receive(client, ingredient, quantity, location_id=1, **extra):
+    return client.post("/inventory/orders/inbound", json={
+        "ingredient_id": ingredient["id"], "quantity": quantity, "supplier_name": "Carnes del Valle S.A.",
+        "location_id": location_id, **extra,
+    })
 
-        orders = self.client.get("/inventory/orders").json()
-        self.assertEqual(len(orders), 5)
-        self.assertTrue(all(order["ingredient_name"] == "Ground beef" for order in orders))
-        self.assertTrue(all(order["user_uuid"] == self.user_id for order in orders))
 
-    def test_inventory_routes_require_authentication(self):
-        app.dependency_overrides.pop(get_current_user)
-        app.dependency_overrides.pop(require_authentication)
-        self.assertEqual(self.client.get(
-            "/inventory/products", params={"location_id": "COL-01"},
-        ).status_code, 401)
-        self.assertEqual(self.client.post("/inventory/products", json={
-            "name": "Unauthorized ingredient",
-            "sku": "ING-NOAUTH-001",
-            "category": "carne",
-            "unit": "kg",
-        }).status_code, 401)
+def use(client, ingredient, quantity, location_id=1, reason="consumption", **extra):
+    return client.post("/inventory/orders/outbound", json={
+        "ingredient_id": ingredient["id"], "quantity": quantity, "reason": reason, "location_id": location_id, **extra,
+    })
 
-    def test_database_rejects_dangling_ingredient_foreign_key(self):
-        with Session(self.engine) as session:
+
+def stock(client, ingredient, **parameters):
+    return client.get(f"/inventory/products/{ingredient['id']}", params=parameters).json()["current_stock"]
+
+
+def test_new_ingredient_has_the_briefing_fields_and_no_stock(ingredient):
+    assert ingredient.items() >= BRISKET.items()
+    assert ingredient["current_stock"] == 0
+
+
+@pytest.mark.parametrize("changes", [
+    {"country": "USA"}, {"country": None}, {"category": "carne"}, {"unit": "pound"}, {"current_stock": 5},
+])
+def test_ingredient_rejects_values_outside_the_briefing(client, changes):
+    assert client.post("/inventory/products", json=BRISKET | changes).status_code == 422
+
+
+def test_sku_is_unique_and_unknown_ingredient_is_404(client, ingredient):
+    assert client.post("/inventory/products", json=BRISKET).status_code == 409
+    assert client.get("/inventory/products/999").status_code == 404
+    assert receive(client, {"id": 999}, 1).status_code == 404
+    assert use(client, {"id": 999}, 1).status_code == 404
+
+
+def test_stock_is_entries_minus_exits(client, ingredient):
+    entry = receive(client, ingredient, "10.5")
+    assert entry.status_code == 201, entry.text
+    assert entry.json()["supplier_name"] == "Carnes del Valle S.A."
+    assert entry.json()["user_uuid"] == client.user_id
+    receive(client, ingredient, 3, location_id=11)
+    exit_ = use(client, ingredient, 4, reason="waste")
+    assert exit_.status_code == 201, exit_.text
+    assert (exit_.json()["reason"], exit_.json()["user_uuid"]) == ("waste", client.user_id)
+
+    assert client.get("/inventory/products").json()[0]["current_stock"] == 9.5
+    assert stock(client, ingredient) == 9.5
+    assert stock(client, ingredient, location_id=1) == 6.5
+    assert stock(client, ingredient, location_id=11) == 3
+    assert client.get("/inventory/products", params={"country": "US"}).json() == []
+
+
+def test_exit_above_stock_is_rejected_before_writing(client, engine, ingredient):
+    receive(client, ingredient, 5)
+    response = use(client, ingredient, "5.001")
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Insufficient stock for ingredient 'Beef brisket'. Available: 5, requested: 5.001."
+    )
+    with Session(engine) as session:
+        assert session.exec(select(IngredientExit)).all() == []
+    assert use(client, ingredient, 5).status_code == 201
+    assert stock(client, ingredient) == 0
+
+
+@pytest.mark.parametrize("changes", [
+    {"reason": "theft"}, {"location_id": 0}, {"location_id": 15}, {"quantity": 0}, {"quantity": -1},
+    {"waste_reason": "expired"},
+])
+def test_exit_rejects_invalid_values(client, ingredient, changes):
+    payload = {"ingredient_id": ingredient["id"], "quantity": 1, "reason": "consumption", "location_id": 1}
+    assert client.post("/inventory/orders/outbound", json=payload | changes).status_code == 422
+
+
+def test_entry_requires_a_supplier_name(client, ingredient):
+    assert receive(client, ingredient, 1, supplier_name="  ").status_code == 422
+
+
+def test_history_includes_ingredient_and_author(client, ingredient):
+    receive(client, ingredient, 5, unit_price="4.25", supplier_id="7")
+    use(client, ingredient, 1, reason="waste", waste_reason="expired", unit_price="4.25")
+    outbound, inbound = client.get("/inventory/orders").json()
+    assert (inbound["order_type"], inbound["supplier_name"], inbound["reason"]) == ("inbound", "Carnes del Valle S.A.", None)
+    assert (outbound["order_type"], outbound["reason"], outbound["waste_reason"]) == ("outbound", "waste", "expired")
+    for order in (inbound, outbound):
+        assert (order["ingredient_name"], order["country"], order["user_uuid"]) == ("Beef brisket", "CO", client.user_id)
+    assert client.get("/inventory/orders", params={"location_id": 2}).json() == []
+
+
+def test_second_delivery_reports_the_previous_price(client, ingredient):
+    assert receive(client, ingredient, 1, unit_price="4.25").json()["expected_unit_price"] is None
+    assert receive(client, ingredient, 1, unit_price="5").json()["expected_unit_price"] == 4.25
+
+
+def test_stock_cannot_be_edited_directly(client, ingredient):
+    response = client.patch(
+        f"/inventory/products/{ingredient['id']}/direct-edit", json={"location_id": 1, "attempted_quantity_change": 5},
+    )
+    assert response.status_code == 403
+    assert stock(client, ingredient) == 0
+
+
+def test_every_route_requires_a_session(client):
+    del client.headers["Authorization"]
+    for path in ("/inventory/products", "/inventory/products/1", "/inventory/orders"):
+        assert client.get(path).status_code == 401
+    for path in ("/inventory/products", "/inventory/orders/inbound", "/inventory/orders/outbound"):
+        assert client.post(path, json={}).status_code == 401
+
+
+def test_database_enforces_ingredient_and_location(engine):
+    for ingredient_id, location_id in ((999, 1), (1, 15)):
+        with Session(engine) as session:
+            session.add(Ingredient(**BRISKET | {"sku": str(uuid4())}))
+            session.commit()
             session.add(IngredientEntry(
-                ingredient_id=999,
-                location_id="COL-01",
-                quantity=1,
-                user_uuid=str(uuid4()),
+                ingredient_id=ingredient_id, quantity=1, supplier_name="Example", location_id=location_id, user_uuid="x",
             ))
-            with self.assertRaises(IntegrityError):
+            with pytest.raises(IntegrityError):
                 session.commit()
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_seed_matches_the_briefing_and_is_idempotent(client, engine):
+    with Session(engine) as session:
+        assert seed_inventory(session, client.user_id) == len(INGREDIENTS)
+        assert seed_inventory(session, client.user_id) == 0
+    stocks = {item["sku"]: item["current_stock"] for item in client.get("/inventory/products").json()}
+    assert stocks == {
+        "BRS-BEEF-001": 60, "BRS-PORK-001": 28, "BRS-SAUCE-001": 20, "BRS-SAUCE-002": 0, "BRS-PROD-001": 0, "BRS-PKG-001": 0,
+    }
+    orders = client.get("/inventory/orders").json()
+    assert sum(order["order_type"] == "inbound" for order in orders) == 4
+    assert [order["reason"] for order in orders if order["order_type"] == "outbound"].count("waste") == 1
+    assert all(order["user_uuid"] == client.user_id for order in orders)
