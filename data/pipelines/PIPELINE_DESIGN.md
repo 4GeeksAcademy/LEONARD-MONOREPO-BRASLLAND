@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Create one weekly location-performance row for each location and ISO week, using only Brasaland telemetry source events. The pipeline does not calculate sales KPIs.
+Produce the Weekly Location Cost & Waste Report for the COO and the CEO: Purchase Cost, Waste Cost, Waste Ratio, Stockout Frequency and Price Alert Frequency of each location, calculated every Monday from the inventory events in `telemetry_events`.
 
-## Current State Analysis
+## Current State
 
-Brasaland stores telemetry batches in `telemetry_events`. The Part 1 draft currently includes a daily sales-oriented model in `docs/telemetry/PIPELINE_DESIGN.md`, `services/api/telemetry/reporting_flows.py`, and `services/api/routers/reporting/endpoints.py`. That draft contradicts the company BRIEFING and is discarded for this implementation. This design supersedes it.
+The backoffice sends its events to `POST /telemetry/events`, which stores them in `public.telemetry_events`. The technical report, `GET /telemetry/report`, answers engineering questions from that table: how many events arrive each day, how many are errors and how long each endpoint takes.
 
 The available source events are:
 
@@ -20,13 +20,14 @@ The available source events are:
 
 ## Business Gap
 
-Operations needs a Monday-defined ISO week view for each location and currency. The destination must answer:
+The technical report says whether the platform works, not how the restaurants are doing. It cannot answer:
 
-1. Purchase cost per location.
-2. Waste cost per location.
-3. Waste ratio.
-4. Stockout event frequency.
-5. Price alert event frequency.
+1. How much did each location spend on ingredients this week?
+2. How much did it lose in waste, and which part of its purchases is that?
+3. How many times was it about to run out of something?
+4. How many times did a supplier change a price more than expected?
+
+This pipeline answers them. It only reads `telemetry_events`: it does not change `services/telemetry/analysis.py` or `GET /telemetry/report`, and its results go to tables of the `reporting` schema.
 
 ## Data Flow
 
@@ -66,6 +67,19 @@ The grain is one row per `(location_id, week_start)`. `week_start` is the Monday
 - `outbound_order_created`
 
 Outbound orders provide operational volume context only and do not enter a KPI measure.
+
+**Format.** One row per event. `event_type` is text and `tags` is a JSON object with the properties of the event. The task returns a list of dictionaries:
+
+```json
+{
+  "event_type": "inbound_order_created",
+  "properties": { "locationId": "COL-01", "country": "CO", "currency": "COP", "productCategory": "protein", "totalCost": 8420000 }
+}
+```
+
+**Update cadence.** Events arrive all day, in small batches, a few seconds after each action. The pipeline reads them once a week, when the week has ended.
+
+**Records that change.** Events are only inserted, never updated. The daily actions behind them can be corrected, and a correction is another event. What can change is the total of a week already published, if one of its events arrives late. The pipeline never adds to the previous total: it reads the whole week again and replaces the row of each location, found by `(location_id, week_start)`.
 
 ## Transformation
 
@@ -109,7 +123,18 @@ The pipeline run log is `reporting.pipeline_runs` with:
 
 ## Execution Log Design
 
-The pipeline run log is reporting.pipeline_runs and holds run_id, started_at, ended_at, records_processed, status, and captured_errors. started_at is inserted when the flow begins, before extract. ended_at and terminal status are updated only after extract-transform-load reaches completion or a critical task fails.
+Each execution writes one row in `reporting.pipeline_runs`:
+
+| Field | Type | Why an audit needs it |
+|---|---|---|
+| `run_id` | `uuid` | Tells apart two runs of the same week, and links the row with the answer of the manual trigger |
+| `started_at` | `timestamptz` | Shows whether the Monday run started, and at what time. Without a row, it never ran |
+| `ended_at` | `timestamptz`, empty while running | With `started_at` gives the duration. If it stays empty, the process died |
+| `records_processed` | `integer` | Separates a week without activity (0 events, `COMPLETED`) from a failed one, and shows sudden drops |
+| `status` | `text`: `RUNNING`, `COMPLETED` or `FAILED` | Tells whether the report can be trusted |
+| `captured_errors` | `text`, empty if there are none | Says which step failed and why, without searching the logs |
+
+`started_at` is written before the extraction. `ended_at` and the final status are written when the load ends or when a critical step fails.
 
 - RUNNING is written at run start and remains in progress until a terminal update.
 - COMPLETED is written after load_weekly_location_performance succeeds.
@@ -118,14 +143,16 @@ The pipeline run log is reporting.pipeline_runs and holds run_id, started_at, en
 
 ## Prefect Configuration Blocks
 
-- Database block: PostgreSQL URL from SUPABASE_DATABASE_URL or SUPABASE_DB_* variables; credentials stay in deployment environment variables or Prefect secrets.
-- Schedule block: cron 0 7 * * 1, timezone UTC, every Monday at 07:00 UTC.
-- Notification block: optional and non-critical; webhook or credential values stay in Prefect block secrets or deployment environment variables.
-- Manual run: python data/pipelines/pipeline.py.
+- **Database**: the connection to Supabase. Locally it comes from `SUPABASE_DATABASE_URL`, or from the `SUPABASE_DB_*` variables, in `.env`. In a Prefect deployment it is a `Secret` block.
+- **Schedule**: `0 7 * * 1` in UTC, every Monday at 07:00.
+
+Relevant states: `Running` while a task works, `Completed` when it ends, `Failed` when its retries run out. Between attempts it is `AwaitingRetry`.
 
 ## Idempotency
 
-`load_weekly_location_performance` upserts on `(location_id, week_start)`. Re-running the same week updates the existing row instead of creating duplicates. The run log records one execution separately from destination KPI rows.
+The load is one transaction that upserts by `(location_id, week_start)`.
+
+If it fails halfway, for example in row 9 of 14, the database undoes the first 8, so the report never shows half a week. The run is marked `FAILED`. The second run reads the week again, calculates the same 14 rows and writes them: those that already existed are replaced and none is duplicated. The result is the same as that of a run without failures.
 
 ## Resilience
 
@@ -133,7 +160,7 @@ Extract retries external database access because transient connection and timeou
 
 `write_pipeline_eval_snapshot` is optional and non-critical. It receives `return_state=True`; failure is captured in the run log and does not interrupt extract -> transform -> load.
 
-An extract or transform task failure is handled with `return_state=True` by the flow. A completed failure state prevents load from running and is written to the run log.
+If the extraction or the transformation fails, the load does not run and the error is written to the run log.
 
 ## Caching
 
@@ -153,38 +180,49 @@ The CLI targets the most recently completed ISO week unless a week override is i
 
 ## API Endpoints
 
-All endpoints live in `services/reporting/` and use the pipeline modules for data access.
+They live in `services/reporting/`, need a session like the rest of the API, and have no calculations.
 
-- `GET /reporting/weekly-location-performance`: optional `week_start`; defaults to the most recent computed week.
-- `GET /reporting/pipeline-runs/latest`: latest run status and metadata.
-- `POST /reporting/pipeline-runs`: triggers a manual pipeline run.
+| Endpoint | Purpose | Function of `data/pipelines/pipeline.py` that it calls |
+|---|---|---|
+| `GET /reporting/weekly-location-performance` | KPIs of a week for the dashboard. `week_start` is optional; by default, the last one calculated | `open_database_engine`, to read `reporting.weekly_location_performance` |
+| `GET /reporting/pipeline-runs/latest` | Status of the last run | `open_database_engine`, to read `reporting.pipeline_runs` |
+| `POST /reporting/pipeline-runs` | Manual run | `weekly_business_performance`, the main flow |
 
 ## Function and Flow Mapping
 
-| Interface | Function | Task ownership |
+| Flow or task | Stage | If it fails |
 |---|---|---|
-| `GET /reporting/weekly-location-performance` | `get_weekly_location_performance` | Reads `reporting.weekly_location_performance`; outside the task set |
-| `GET /reporting/pipeline-runs/latest` | `get_latest_pipeline_run` | Reads `reporting.pipeline_runs` |
-| `POST /reporting/pipeline-runs` | `trigger_weekly_business_performance` | Calls the `weekly_business_performance` flow |
-| Flow entry | `weekly_business_performance` | Coordinates extract, transform, load, logging, and optional snapshot tasks |
-| Source extraction | `extract_week` | Critical extract task |
-| KPI transformation | `transform_weekly_location_performance` | Critical transform task |
-| Destination upsert | `load_weekly_location_performance` | Critical load task |
-| Evaluation artifact | `write_pipeline_eval_snapshot` | Optional non-critical task |
+| Flow `weekly_business_performance` | Runs the rest in order and writes the run log | - |
+| Task `extract_week` | Extraction | Retried, then the run fails |
+| Task `transform_weekly_location_performance` | Transformation | The run fails |
+| Task `load_weekly_location_performance` | Load | Retried, then the run fails |
+| Task `write_pipeline_eval_snapshot` | Optional check file | The run continues |
 
 ## Answers to Key Design Questions
 
 ### Idempotency
-The destination upsert key is `(location_id, week_start)`. Reprocessing a week replaces the same location-week values instead of appending duplicates. A run log row is appended once per execution.
+
+1. **Duplicates at the source.** `eventId` is the primary key of `telemetry_events`, so an event sent twice is stored once.
+2. **Run again after a failure.** Explained in [Idempotency](#idempotency).
+3. **Late events.** Running the week again replaces its totals. `computed_at` says when they were last calculated, and each run keeps its own row in the log.
 
 ### Observability
-Every critical task logs task state and execution context. The run log records start, end, source record count, terminal status and captured errors.
+
+4. **Silence or absence.** A `COMPLETED` run with 0 records means that no event arrived; no row for that Monday means that the pipeline did not run. If the technical report also shows no `api_request_completed` events those days, the capture is what failed.
+5. **Traceability.** `run_id` identifies the run and `week_start` the events that it read. Each event keeps its own `timestamp` and `eventId`.
+6. **Growth or loss of data.** Compare `records_processed` with the previous weeks and count how many of the 14 locations have a row. A location that disappears is more likely a capture problem than a week without purchases.
 
 ### Recoverability
-Transient database failures retry extract and load. A failed critical task remains `FAILED` in the run log and no later load occurs. A failed optional snapshot is recorded but does not invalidate completed KPI results.
 
-### Cross-Cutting
-Currency separation is enforced: COP and USD remain separate rows. The pipeline reads only `telemetry_events` and never writes to it. Country and currency are carried from event properties. No sales KPI is computed.
+7. **Database outage.** Extraction and load are retried. If they still fail, the whole week is run again: it takes seconds, so saving intermediate checkpoints is not worth it.
+8. **Events without connection.** It belongs to the browser, not to the pipeline. It keeps the events in memory and tries four times in about four seconds; then it discards them. A longer cut loses events, and that risk is accepted: storing them in the browser would leave work data on shared computers.
+9. **Sending an event again.** The API also answers 200 when the event was already stored, so the browser can repeat a request without duplicating anything.
+
+### Cross-cutting
+
+10. **Two runs at once.** Both calculate the same week from the same events and replace the same rows, so the result is correct whichever ends last. The log has one row for each.
+
+COP and USD are never added together: a location works in one currency and each row says which.
 
 ## Design Consistency with the Telemetry Plan
 
