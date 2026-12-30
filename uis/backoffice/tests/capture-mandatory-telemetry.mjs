@@ -9,7 +9,7 @@ globalThis.document = {
 };
 globalThis.location = {
   pathname: '/backoffice/inventory/products',
-  search: '?location_id=COL-01',
+  search: '',
 };
 Object.defineProperty(globalThis, 'navigator', {
   value: { sendBeacon: () => false },
@@ -27,54 +27,33 @@ const producers = await import('../src/services/inventory-telemetry.js');
 telemetry.initializeTelemetry({ id: 'telemetry-capture-user', role: 'operator' });
 telemetry.clearTelemetryQueue();
 
-const ingredient = {
-  id: 1,
-  sku: 'ING-BEEF-001',
-  category: 'carne',
-  minimum_stock: 10,
-};
+const ingredient = { id: 1, sku: 'BRS-BEEF-001', category: 'meat', unit: 'kg', minimum_stock: 10 };
+const order = { id: 1001, location_id: 1, quantity: 10, unit_price: 4.5, supplier_name: 'Carnes del Valle S.A.' };
+const status = { ...ingredient, current_stock: 9, daysUntilStockout: 2.25 };
 
-producers.emitInboundOrderCreated({
-  id: 1001,
-  location_id: 'COL-01',
-  quantity: 10,
-  unit_price: 4.5,
-  supplier_id: 'supplier-capture-01',
-}, ingredient);
+function check(condition, text) {
+  if (!condition) throw new Error(text);
+}
 
-producers.emitIngredientPriceVariance({
-  location_id: 'COL-01',
-  expected_unit_price: 4.25,
-  unit_price: 4.5,
-}, ingredient);
+check(producers.emitInboundOrderCreated(order, ingredient), 'A delivery must be captured.');
+check(!producers.emitIngredientPriceVariance({ ...order, expected_unit_price: 4.2 }, ingredient), 'A 7% change is normal.');
+check(producers.emitIngredientPriceVariance({ ...order, expected_unit_price: 4 }, ingredient), 'A 12.5% change is abnormal.');
+check(producers.emitOutboundOrderCreated({ ...order, quantity: 2.5, reason: 'consumption' }, ingredient), 'Consumption must be captured.');
+check(!producers.emitOutboundOrderCreated({ ...order, reason: 'waste' }, ingredient), 'Waste is not consumption.');
+check(producers.emitStockWasteRegistered({ ...order, waste_reason: 'theft_suspected' }, ingredient), 'Waste must be captured.');
+check(producers.emitStockThresholdTriggered(order, status), 'Crossing the minimum must be captured.');
+check(!producers.emitStockThresholdTriggered(order, { ...status, current_stock: -5 }), 'It was already below the minimum.');
+check(producers.emitDirectStockEditRejected(1, ingredient, 5, 'no_order_reference'), 'A rejected edit must be captured.');
 
-producers.emitStockWasteRegistered({
-  location_id: 'COL-01',
-  quantity: 2,
-  unit_price: 4.25,
-  waste_reason: 'expired',
-}, ingredient);
-
-producers.emitStockThresholdTriggered({
-  location_id: 'COL-01',
-  quantity: 3,
-}, ingredient, 12, 9, 2.25);
-
-producers.emitDirectStockEditRejected(
-  'COL-01',
-  ingredient,
-  5,
-  'no_order_reference',
-);
-
-const recorded = [];
-const events = await telemetry.flushTelemetryQueue(async (_endpoint, options) => {
-  recorded.push(JSON.parse(options.body));
-  return { ok: true };
-});
-
-if (events.length !== 5) {
-  throw new Error(`Expected 5 telemetry events, captured ${events.length}`);
+const events = await telemetry.flushTelemetryQueue(async () => ({ ok: true }));
+check(events.length === 6, `Expected 6 telemetry events, captured ${events.length}.`);
+for (const { event_type: type, properties } of events) {
+  check(
+    properties.locationId === 'COL-01' && properties.country === 'CO' && properties.currency === 'COP'
+      && properties.productCategory === 'protein' && properties.productId === 'BRS-BEEF-001'
+      && properties.unit === 'kg' && Number.isFinite(properties.quantity),
+    `${type} lacks a dimension of the briefing.`,
+  );
 }
 
 console.log(JSON.stringify(events, null, 2));

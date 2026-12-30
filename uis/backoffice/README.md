@@ -42,14 +42,16 @@ https://images.unsplash.com/photo-1555939594-58d7cb561ad1
 
 The existing backoffice provides four authenticated views:
 
-- `/backoffice/inventory/products`: ingredient name, SKU, category, unit and current stock at the selected restaurant, with links to receive a delivery or log consumption.
-- `/backoffice/inventory/orders/inbound`: register a delivery by ingredient name, restaurant location and quantity.
-- `/backoffice/inventory/orders/outbound`: log consumption or an exit, with freshly fetched location-specific stock and an excessive-quantity warning.
-- `/backoffice/inventory/orders`: read-only entries and exits across all locations, including ingredient name, quantity, creation date and creator UUID.
+- `/backoffice/inventory/products`: each ingredient with SKU, category, country, unit, current stock and stock level, a country filter, and links to receive a delivery or log an exit.
+- `/backoffice/inventory/orders/inbound`: registers a delivery with ingredient, location, quantity and supplier name. The supplier directory suggests names; any other name is accepted.
+- `/backoffice/inventory/orders/outbound`: logs consumption or waste. It shows the current stock when an ingredient is selected and warns when the quantity is higher. The API makes the final decision and its `400` message appears under the quantity.
+- `/backoffice/inventory/orders`: read-only entries and exits, with reason, supplier, location, date and the `user_uuid` that created them.
 
-All inventory calls live in `src/inventory-api.js` and use the existing bearer-token session helper. API errors are visible, including insufficient-stock `400` messages next to the quantity field. Quantities allow up to three decimal places. Stock indicators use the ingredient's unit at the selected restaurant: zero or below is empty, up to 10 is low, above 10 is healthy. This is a provisional UI threshold, not a reorder policy.
+All calls live in `src/inventory-api.js`, which sends the session token. Page captures are in `docs/inventory-backoffice/`.
 
-No `company-BRIEFING.md` was present during implementation. Labels follow the existing Brasaland API schemas and company context: ingredients, SKU, category, unit, deliveries, consumption and the 14 restaurant location codes. Confirm these labels against the missing briefing before submission.
+Zero stock is "Out of stock" and anything below the ingredient's `minimum_stock` (10 by default) is "Low stock".
+
+Waste also asks why it was wasted and the unit price, because the telemetry plan measures the cost of waste. Locations are numbers 1 to 14, as in the briefing: 1 to 10 are Colombia and 11 to 14 are Florida. `src/services/telemetry.js` translates them and the categories to the codes of the telemetry plan.
 
 Configure `NEXT_PUBLIC_INVENTORY_API_URL` in the existing Next.js app's ignored `uis/talent-pipeline-tracker/.env.local` to point to the inventory service (locally, `http://127.0.0.1:8012`). It defaults to `AUTH_API_URL` when omitted. Restart Next.js after changing it. The static backoffice does not load `.env.local` itself: Next.js proxies inventory requests to that URL, preserving the shared browser origin and authentication. Never put tokens in environment files. The root `.gitignore` already excludes `.env.*`, including `.env.local`.
 

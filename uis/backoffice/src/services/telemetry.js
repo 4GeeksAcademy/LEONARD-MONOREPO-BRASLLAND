@@ -2,19 +2,24 @@ import eventSchemas from '../../../../docs/telemetry/event-schemas.json' with { 
 
 export const SCHEMA_VERSION = eventSchemas.version;
 
-export function getLocationDimensions(locationId, productCategory) {
-  const categories = [
-    'carne', 'verduras_y_hortalizas', 'salsas_y_condimentos', 'bebidas',
-    'packaging', 'productos_limpieza', 'lacteos', 'carbon_y_combustible',
-  ];
-  if (!categories.includes(productCategory)) return null;
-  if (/^COL-(0[1-9]|10)$/.test(locationId)) {
-    return { locationId, country: 'CO', currency: 'COP', productCategory };
-  }
-  if (/^FLA-0[1-4]$/.test(locationId)) {
-    return { locationId, country: 'US', currency: 'USD', productCategory };
-  }
-  return null;
+// The telemetry plan identifies locations and categories with its own codes.
+const TELEMETRY_CATEGORIES = {
+  meat: 'protein', produce: 'vegetable', sauce: 'sauce', beverage: 'beverage', packaging: 'packaging', cleaning: 'cleaning',
+};
+
+export function getTelemetryLocation(locationId) {
+  const number = Number(locationId);
+  if (!Number.isInteger(number) || number < 1 || number > 14) return null;
+  return number <= 10 ? `COL-${String(number).padStart(2, '0')}` : `FLA-${String(number - 10).padStart(2, '0')}`;
+}
+
+export function getLocationDimensions(locationId, category) {
+  const productCategory = TELEMETRY_CATEGORIES[category];
+  const location = getTelemetryLocation(locationId);
+  if (!productCategory || !location) return null;
+  return location.startsWith('COL')
+    ? { locationId: location, country: 'CO', currency: 'COP', productCategory }
+    : { locationId: location, country: 'US', currency: 'USD', productCategory };
 }
 
 const ENDPOINT = process.env.NEXT_PUBLIC_TELEMETRY_ENDPOINT;

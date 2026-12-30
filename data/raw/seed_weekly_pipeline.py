@@ -1,7 +1,12 @@
-"""Seed one ISO week of Brasaland telemetry for pipeline idempotency verification."""
+"""Add one sample ISO week of Brasaland telemetry to check the pipeline.
 
+It only inserts, with fixed ids: running it again changes nothing and existing events are kept.
+"""
+
+import json
 import os
 from datetime import date, datetime, time, timedelta, timezone
+from uuid import NAMESPACE_URL, uuid5
 
 from sqlmodel import create_engine, text
 
@@ -21,9 +26,7 @@ def open_engine():
 
 
 def seed():
-    week_end = WEEK_START + timedelta(days=7)
     start = datetime.combine(WEEK_START, time.min, tzinfo=timezone.utc)
-    end = datetime.combine(week_end, time.min, tzinfo=timezone.utc)
 
     events = [
         ('inbound_order_created', 'COL-01', 'CO', 'COP', 8420000),
@@ -45,18 +48,13 @@ def seed():
 
     engine = open_engine()
     with engine.begin() as connection:
-        connection.execute(text("""
-            delete from public.telemetry_events
-            where timestamp >= :start and timestamp < :end
-        """), {'start': start, 'end': end})
-
         for index, (event_type, location_id, country, currency, amount) in enumerate(events):
             timestamp = start + timedelta(hours=1 + index)
             properties = {
                 'locationId': location_id,
                 'country': country,
                 'currency': currency,
-                'productCategory': 'carne',
+                'productCategory': 'protein',
             }
             if event_type == 'inbound_order_created':
                 properties.update({'totalCost': amount, 'supplierId': f'supplier-{index}', 'orderId': f'order-{index}', 'productCount': 1, 'totalQuantity': 10})
@@ -68,12 +66,14 @@ def seed():
                 properties.update({'productId': f'ingredient-{location_id}', 'expectedPrice': 100, 'actualPrice': 125, 'variance': 25})
 
             connection.execute(text("""
-                insert into public.telemetry_events (timestamp, event_type, tags)
-                values (:timestamp, :event_type, cast(:tags as jsonb))
+                insert into public.telemetry_events (id, timestamp, service, event_type, tags)
+                values (:id, :timestamp, 'backoffice', :event_type, cast(:tags as jsonb))
+                on conflict (id) do nothing
             """), {
+                'id': uuid5(NAMESPACE_URL, f'brasaland-weekly-seed-{WEEK_START}-{index}'),
                 'timestamp': timestamp,
                 'event_type': event_type,
-                'tags': __import__('json').dumps(properties),
+                'tags': json.dumps(properties),
             })
 
 

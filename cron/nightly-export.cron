@@ -1,1 +1,6 @@
-0 2 * * * cd /workspace && uv run python scripts/nightly_export.py >> /proc/1/fd/1 2>&1
+# Every day at 02:00 UTC. Files in /etc/cron.d name the user (root) before the command.
+# cron starts with an empty environment: the job reads the database settings from /workspace/.env.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+UV_PROJECT_ENVIRONMENT=/opt/venv
+0 2 * * * root cd /workspace && uv run --no-sync python scripts/nightly_export.py >> /proc/1/fd/1 2>&1
