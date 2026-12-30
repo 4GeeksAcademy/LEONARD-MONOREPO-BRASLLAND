@@ -1,6 +1,6 @@
 # Project Brief — Brasaland Digital
 
-Sources: `CONTEXT.md`, `Context-company.md`, `company-choice.md`.
+Sources: `BRIEFING.md`, `Context-company.md`, `company-choice.md`.
 
 ## The company
 Brasaland is a grilled-food restaurant chain founded in 2008 in Medellín, Colombia. It has 14 company-owned

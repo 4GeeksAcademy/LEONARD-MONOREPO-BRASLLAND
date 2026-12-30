@@ -538,7 +538,7 @@ For `api_request_completed`, instead of capturing every request:
 
 ## References
 
-- **Company Context:** `CONTEXT.md` (Brasaland organization, 14 locations, 2 countries, Nicolás Park CTO)
+- **Company Context:** `BRIEFING.md` (Brasaland organization, 14 locations, 2 countries, Nicolás Park CTO)
 - **Inventory System Constraints:** Stock modifications only via orders; direct edits rejected (audit trail requirement)
 - **Event Schema Standard:** JSON Schema draft-07 (see `event-schemas.json`)
 - **Telemetry Best Practices:** Hypothesis-driven capture; every event justifies its cost

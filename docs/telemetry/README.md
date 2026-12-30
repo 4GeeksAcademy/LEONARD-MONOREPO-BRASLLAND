@@ -570,7 +570,7 @@ A: Never emit PII without hashing. Hashing strategy in `sensitive_data_strategy`
 
 - [telemetry-plan.md](./telemetry-plan.md) — Full strategy document
 - [event-schemas.json](./event-schemas.json) — Structured event definitions
-- [CONTEXT.md](../CONTEXT.md) — Company briefing with mandatory metrics
+- [BRIEFING.md](../../BRIEFING.md) — Company briefing with mandatory metrics
 - [/services/admin-api/](../../services/admin-api/) — Implementation location
 
 ---
