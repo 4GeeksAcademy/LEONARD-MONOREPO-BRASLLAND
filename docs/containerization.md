@@ -16,7 +16,8 @@ port-3001 origin and must not use that internal Docker hostname directly.
 
 ## Configuration and startup
 
-Create the ignored root `.env` before starting. The API requires a unique,
+Create the ignored root `.env` before starting: `cp .env.example .env`, then fill in
+`JWT_SECRET_KEY`. The example lists every variable. The API requires a unique,
 random `JWT_SECRET_KEY` of at least 32 bytes; obtain a separate secret through
 your team's secure process. Do not commit credentials. Inventory also needs
 `SUPABASE_DATABASE_URL` or all of `SUPABASE_DB_HOST`, `SUPABASE_DB_PORT`,
