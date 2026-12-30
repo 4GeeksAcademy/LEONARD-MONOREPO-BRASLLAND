@@ -7,6 +7,27 @@
 
 ---
 
+## Supabase Storage
+
+`POST /telemetry/events` validates each event on its own, discards the invalid ones and stores
+the rest with one insert in `telemetry_events`. Create the table with
+[supabase-setup.md](supabase-setup.md) before starting the API.
+
+| Column | Source |
+|---|---|
+| `id` | `eventId`, so a batch sent twice is stored once |
+| `timestamp`, `event_type` | The same envelope fields |
+| `service` | Always `backoffice` |
+| `level` | `severity` in `service_error_occurred`; the status code in `api_request_completed` (`warn` from 400, `error` from 500); `error` in `api_error_response` and `background_job_failed`; `warn` in rejected edits, failed validations, failed logins, denied permissions and slow queries; `info` in the rest |
+| `value` | `durationMs`, `totalCost`, `cost`, `variance`, `totalQuantity` or `currentStock`, depending on the event |
+| `message` | `errorMessage` when present |
+| `tags` | The `properties` in the allowlist, plus `_envelope` with `sessionId`, `userId`, `requestId` and `schemaVersion` |
+
+An event is rejected when its envelope is invalid or its type is not in `event-schemas.json`.
+Properties outside the allowlist are dropped. Events are never updated or deleted.
+
+---
+
 ## Executive Summary
 
 This telemetry plan defines a comprehensive data capture strategy for Brasaland's inventory management system and its backoffice operations. The plan identifies **six mandatory events** required from day one, plus **28 self-identified instrumentation opportunities** spanning inventory operations, authentication, performance, errors, and user navigation. Every event is justified by a specific business or operational hypothesis and decision it enables.
