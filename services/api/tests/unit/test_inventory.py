@@ -192,3 +192,35 @@ def test_seed_matches_the_briefing_and_is_idempotent(client, engine):
     assert sum(order["order_type"] == "inbound" for order in orders) == 4
     assert [order["reason"] for order in orders if order["order_type"] == "outbound"].count("waste") == 1
     assert all(order["user_uuid"] == client.user_id for order in orders)
+
+
+def test_product_lists_are_cached_by_filter_until_something_changes(client, engine, ingredient):
+    def stock(**params):
+        return [item["current_stock"] for item in client.get("/inventory/products", params=params).json()]
+
+    receive(client, ingredient, 10, location_id=1)
+    assert stock() == stock(location_id=1) == [10]
+    assert stock(location_id=2) == [0] and stock(country="US") == []
+
+    with Session(engine) as session:  # Written behind the API, so the cached list does not know.
+        session.add(IngredientEntry(ingredient_id=ingredient["id"], location_id=1, quantity=5, supplier_name="X", user_uuid="x"))
+        session.commit()
+    assert stock() == [10]
+
+    receive(client, ingredient, 1, location_id=1)
+    assert stock() == stock(location_id=1) == [16]
+
+
+def test_incident_summary_is_refreshed_by_every_write(client):
+    before = client.get("/api/incidents/summary").json()
+    incident = client.post("/api/incidents", json={
+        "title": "Grill does not start", "description": "The second grill does not start since this morning.",
+        "category": next(iter(before["by_category"])), "origin": next(iter(before["by_origin"])),
+        "branch": next(iter(before["by_branch"])), "status": "open",
+    })
+    assert incident.status_code == 201, incident.text
+    created = client.get("/api/incidents/summary").json()
+    assert created["total"] == before["total"] + 1
+    client.patch(f"/api/incidents/{incident.json()['id']}/status", json={"status": "discarded"})
+    after = client.get("/api/incidents/summary").json()
+    assert after["by_status"]["discarded"] == before["by_status"]["discarded"] + 1

@@ -16,9 +16,12 @@ from services.api.app.schemas import (
     IngredientRead, LocationId,
 )
 from services.api.auth import CurrentUser
+from services.api.cache import TTLCache
 
 
 router = APIRouter(prefix="/inventory", tags=["Inventory"])
+# Shared by all users: it holds no personal data. Every write below clears it.
+products_cache = TTLCache(ttl=15, max_entries=64)
 DatabaseSession = Annotated[Session, Depends(get_db)]
 IngredientId = Annotated[int, Path(gt=0)]
 
@@ -93,12 +96,15 @@ def order_response(order: IngredientEntry | IngredientExit) -> IngredientOrderRe
 def list_ingredients(
     session: DatabaseSession, country: Country | None = None, location_id: LocationId | None = None,
 ):
-    totals = stock_totals(session, location_id)
-    query = select(Ingredient).order_by(Ingredient.name, Ingredient.id)
-    if country is not None:
-        query = query.where(Ingredient.country == country)
-    ingredients = session.exec(query).all()
-    return [ingredient_response(item, totals.get(item.id, Decimal(0))) for item in ingredients]
+    def build() -> list[IngredientRead]:
+        totals = stock_totals(session, location_id)
+        query = select(Ingredient).order_by(Ingredient.name, Ingredient.id)
+        if country is not None:
+            query = query.where(Ingredient.country == country)
+        ingredients = session.exec(query).all()
+        return [ingredient_response(item, totals.get(item.id, Decimal(0))) for item in ingredients]
+
+    return products_cache.get_or_set(f"{country}:{location_id}", build)
 
 
 @router.post("/products", response_model=IngredientRead, status_code=201)
@@ -110,6 +116,7 @@ def create_ingredient(payload: IngredientCreate, session: DatabaseSession, curre
     except IntegrityError as error:
         session.rollback()
         raise HTTPException(409, "An ingredient with this SKU already exists.") from error
+    products_cache.clear()
     session.refresh(ingredient)
     return ingredient_response(ingredient, Decimal(0))
 
@@ -172,6 +179,7 @@ def create_inbound_order(
     )
     session.add(order)
     session.commit()
+    products_cache.clear()
     session.refresh(order)
     return IngredientEntryRead(
         id=order.id,
@@ -207,6 +215,7 @@ def create_outbound_order(
     )
     session.add(order)
     session.commit()
+    products_cache.clear()
     session.refresh(order)
     return IngredientExitRead(
         id=order.id,
