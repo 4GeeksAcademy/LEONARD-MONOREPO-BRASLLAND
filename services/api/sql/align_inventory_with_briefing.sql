@@ -45,6 +45,8 @@ ALTER TABLE ingredient_entries ALTER COLUMN supplier_name SET NOT NULL;
 
 ALTER TABLE ingredient_exits ADD COLUMN reason VARCHAR(16);
 UPDATE ingredient_exits SET reason = CASE WHEN waste_reason IS NULL THEN 'consumption' ELSE 'waste' END;
+UPDATE ingredient_exits SET waste_reason = CASE waste_reason
+    WHEN 'kitchen error' THEN 'kitchen_error' WHEN 'theft' THEN 'theft_suspected' ELSE waste_reason END;
 ALTER TABLE ingredient_exits ALTER COLUMN reason SET NOT NULL;
 ALTER TABLE ingredient_exits ADD CONSTRAINT ck_ingredient_exits_reason CHECK (reason IN ('consumption', 'waste'));
 

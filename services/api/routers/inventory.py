@@ -158,7 +158,9 @@ def create_inbound_order(
     prior_price = session.exec(
         select(IngredientEntry.unit_price)
         .where(IngredientEntry.ingredient_id == payload.ingredient_id)
-        .where(IngredientEntry.location_id == payload.location_id)
+        .where(IngredientEntry.supplier_name == payload.supplier_name)
+        # Locations 1 to 10 pay in COP and 11 to 14 in USD, so prices are only compared within a country.
+        .where(IngredientEntry.location_id <= 10 if payload.location_id <= 10 else IngredientEntry.location_id > 10)
         .where(IngredientEntry.unit_price.is_not(None))
         .order_by(IngredientEntry.created_at.desc(), IngredientEntry.id.desc())
         .limit(1)

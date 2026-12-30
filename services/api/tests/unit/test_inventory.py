@@ -145,7 +145,11 @@ def test_history_includes_ingredient_and_author(client, ingredient):
 
 def test_second_delivery_reports_the_previous_price(client, ingredient):
     assert receive(client, ingredient, 1, unit_price="4.25").json()["expected_unit_price"] is None
-    assert receive(client, ingredient, 1, unit_price="5").json()["expected_unit_price"] == 4.25
+    assert receive(client, ingredient, 1, location_id=2, unit_price="5").json()["expected_unit_price"] == 4.25
+    other_supplier = receive(client, ingredient, 1, unit_price="9", supplier_name="MiamiMeat Co.")
+    assert other_supplier.json()["expected_unit_price"] is None
+    other_currency = receive(client, ingredient, 1, unit_price="9", location_id=11)
+    assert other_currency.json()["expected_unit_price"] is None
 
 
 def test_stock_cannot_be_edited_directly(client, ingredient):

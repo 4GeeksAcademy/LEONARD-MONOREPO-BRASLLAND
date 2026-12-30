@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 IngredientCategory = Literal["meat", "produce", "sauce", "beverage", "packaging", "cleaning"]
 Country = Literal["CO", "US"]
 ExitReason = Literal["consumption", "waste"]
-WasteReason = Literal["expired", "kitchen error", "theft"]
+WasteReason = Literal["expired", "kitchen_error", "theft_suspected"]
 # Locations 1 to 14 are managed outside this database, so they are not a foreign key.
 LocationId = Annotated[int, Field(ge=1, le=14)]
 Quantity = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)]
