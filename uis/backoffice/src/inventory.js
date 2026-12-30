@@ -245,7 +245,7 @@ if (await requireSession()) {
         orderType.append(node('span', record.order_type === 'inbound' ? 'Entry' : 'Exit',
           `inventory-badge ${record.order_type === 'inbound' ? 'healthy' : 'exit'}`));
         const reasonText = record.reason === 'waste'
-          ? `Waste${record.waste_reason ? `: ${record.waste_reason}` : ''}` : record.reason ? 'Consumption' : '—';
+          ? `Waste${record.waste_reason ? `: ${record.waste_reason.replaceAll('_', ' ')}` : ''}` : record.reason ? 'Consumption' : '—';
         row.append(node('td', record.ingredient_name), node('td', record.ingredient_sku),
           node('td', `${record.quantity} ${record.ingredient_unit}`), orderType, node('td', reasonText),
           node('td', record.supplier_name ?? '—'), node('td', record.location_id),
