@@ -11,7 +11,12 @@ dependencies = [
 brasaland-api = { path = "services/api", editable = true }
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "pytest-cov>=6,<8", "httpx==0.28.1"]
+dev = [
+    "pytest>=8,<10",
+    "pytest-cov>=6,<8",
+    "httpx==0.28.1",
+    "ruff==0.17.8",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["services/api/tests/unit"]
@@ -23,3 +28,10 @@ source = ["services.api.auth"]
 [tool.coverage.report]
 show_missing = true
 fail_under = 70
+
+[tool.ruff]
+line-length = 120
+extend-exclude = [".agents", "services/admin-api/.venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "S110", "S112"]
