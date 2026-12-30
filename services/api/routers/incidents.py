@@ -7,10 +7,11 @@ from tinydb import TinyDB
 
 from shared.incidents import (
     INCIDENT_BRANCHES, INCIDENT_CATEGORIES, INCIDENT_ORIGINS, INCIDENT_STATUSES,
+    INCIDENT_TRANSITIONS,
 )
 from services.api.database import get_database
 from services.api.models import (
-    Incident, IncidentCreate, IncidentOrigin, IncidentCategory,
+    Incident, IncidentBranch, IncidentCreate, IncidentOrigin, IncidentCategory,
     IncidentStatus, IncidentStatusUpdate,
 )
 
@@ -18,12 +19,6 @@ from services.api.models import (
 router = APIRouter(prefix="/api/incidents", tags=["Incidents"])
 Database = Annotated[TinyDB, Depends(get_database)]
 IncidentId = Annotated[int, Path(gt=0)]
-TRANSITIONS = {
-    "open": {"in_progress", "discarded"},
-    "in_progress": {"resolved", "discarded"},
-    "resolved": {"in_progress", "discarded"},
-    "discarded": set(),
-}
 
 
 def incident_response(record):
@@ -56,7 +51,7 @@ def list_incidents(
     database: Database,
     status: IncidentStatus | None = None,
     origin: IncidentOrigin | None = None,
-    branch: str | None = None,
+    branch: IncidentBranch | None = None,
     category: IncidentCategory | None = None,
 ):
     records = database.table("incidents").all()
@@ -81,11 +76,9 @@ def incident_summary(database: Database):
     return {
         "total": len(records),
         **{
-            f"by_{field}": {
-                value: Counter(record.get(field) for record in records)[value]
-                for value in values
-            }
+            f"by_{field}": {value: counts[value] for value in values}
             for field, values in metrics.items()
+            for counts in [Counter(record.get(field) for record in records)]
         },
     }
 
@@ -101,7 +94,7 @@ def update_incident_status(
 ):
     incident = find_incident(database, incident_id)
     next_status = payload.status.value
-    if next_status not in TRANSITIONS[incident["status"]]:
+    if next_status not in INCIDENT_TRANSITIONS[incident["status"]]:
         raise HTTPException(400, "That status change is not allowed.")
     database.table("incidents").update({
         "status": next_status,

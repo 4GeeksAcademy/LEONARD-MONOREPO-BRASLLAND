@@ -10,10 +10,25 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packages"))
 
 from shared.incidents import (
-    CSV_FIELDS, CSV_RULES, CSV_STATUS_TO_INCIDENT, validate_csv_record,
-    validate_incident_values,
+    CSV_CATEGORY_TO_INCIDENT, CSV_FIELDS, CSV_LOCATION_TO_BRANCH, CSV_RULES,
+    CSV_STATUS_TO_INCIDENT, validate_csv_record, validate_incident_values,
 )
 from services.api.database import open_database
+
+
+def upgrade_incidents(incidents) -> int:
+    """Translate records saved with the CSV codes, which the API used before it had its own."""
+    upgraded = 0
+    for record in incidents.all():
+        changes = {}
+        if record.get("category") in CSV_CATEGORY_TO_INCIDENT:
+            changes["category"] = CSV_CATEGORY_TO_INCIDENT[record["category"]]
+        if record.get("branch") in CSV_LOCATION_TO_BRANCH:
+            changes["branch"] = CSV_LOCATION_TO_BRANCH[record["branch"]]
+        if changes:
+            incidents.update(changes, doc_ids=[record.doc_id])
+            upgraded += 1
+    return upgraded
 
 
 def seed_incidents(csv_path: Path, database) -> tuple[int, int, int]:
@@ -22,6 +37,9 @@ def seed_incidents(csv_path: Path, database) -> tuple[int, int, int]:
     seen_ids = bytearray(1_000_000)
     incidents = database.table("incidents")
     headers_expected = set(CSV_FIELDS)
+    upgraded = upgrade_incidents(incidents)
+    if upgraded:
+        print(f"Incident seeder: translated {upgraded} existing incidents to the current codes.")
 
     with csv_path.open(encoding="utf-8-sig", newline="") as source:
         reader = csv.reader(source, strict=True)
@@ -42,12 +60,12 @@ def seed_incidents(csv_path: Path, database) -> tuple[int, int, int]:
                 date.fromisoformat(values["date"]), time.min, timezone.utc,
             ).isoformat()
             incident = {
-                "title": values["description"][:160],
+                "title": values["description"][:120].strip(),
                 "description": values["description"],
-                "category": values["category"],
+                "category": CSV_CATEGORY_TO_INCIDENT[values["category"]],
                 "status": CSV_STATUS_TO_INCIDENT[values["status"]],
                 "origin": "customer",
-                "branch": values["location_id"],
+                "branch": CSV_LOCATION_TO_BRANCH[values["location_id"]],
             }
             model_errors = validate_incident_values(incident)
             if model_errors:
@@ -73,9 +91,7 @@ def seed_incidents(csv_path: Path, database) -> tuple[int, int, int]:
 
 
 def main() -> int:
-    default_csv = ROOT / "data" / "raw" / "incidents-brasaland.csv"
-    if not default_csv.exists():
-        default_csv = ROOT / "scripts" / "incidents-brasaland-demo.csv"
+    default_csv = ROOT / "incidents-brasaland.csv"
     parser = argparse.ArgumentParser(description="Load historical Brasaland incidents into the API database.")
     parser.add_argument("csv_path", nargs="?", type=Path, default=default_csv)
     arguments = parser.parse_args()
