@@ -30,6 +30,7 @@ services:
       additional_contexts:
         packages: ./packages
         shared: ./shared
+        telemetry: ./docs/telemetry
     env_file:
       - .env
     environment:
@@ -41,6 +42,7 @@ services:
       - ./services:/workspace/services
       - ./packages:/workspace/packages
       - ./shared:/workspace/shared
+      - ./docs/telemetry:/workspace/docs/telemetry:ro
       - ./data:/workspace/data
       - ./uis/backoffice/public:/workspace/uis/backoffice/public:ro
     networks:
