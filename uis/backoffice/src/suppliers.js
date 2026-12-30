@@ -3,6 +3,7 @@ import '@fontsource/dm-sans/latin-500.css';
 import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/space-grotesk/latin-600.css';
 import { requireSession, sessionFetch } from './auth.js';
+import { iconButton } from './components/icon-button.js';
 import { createIcons, Flame, ChartNoAxesCombined, MapPin, ChevronRight, Truck, Plus, X, Check, Save, Pause, Play, RefreshCw } from 'lucide';
 
 if (await requireSession()) {
@@ -48,17 +49,6 @@ function node(tag, text, className) {
   if (text !== undefined) created.textContent = text;
   if (className) created.className = className;
   return created;
-}
-
-function iconButton(icon, label, className = 'button secondary icon-button') {
-  const button = node('button', undefined, className);
-  button.title = label;
-  button.setAttribute('aria-label', label);
-  const image = node('i');
-  image.dataset.lucide = icon;
-  image.setAttribute('aria-hidden', 'true');
-  button.append(image);
-  return button;
 }
 
 function render() {

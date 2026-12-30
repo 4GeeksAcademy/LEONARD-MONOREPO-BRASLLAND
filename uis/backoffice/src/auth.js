@@ -36,13 +36,23 @@ export async function sessionFetch(url, init = {}, protectedCall = true) {
   }
 }
 
+// The page stays hidden until the session is confirmed. Loading the fonts meanwhile avoids showing the
+// text in another font first, which moved the content. A slow font never holds the page back for long.
+function loadFonts() {
+  const fonts = ['400 16px "DM Sans"', '500 16px "DM Sans"', '600 16px "DM Sans"', '600 16px "Space Grotesk"'];
+  return Promise.race([
+    Promise.allSettled(fonts.map(font => document.fonts.load(font))),
+    new Promise(resolve => setTimeout(resolve, 1000)),
+  ]);
+}
+
 export async function requireSession() {
   if (!getToken()) {
     endSession();
     return false;
   }
   try {
-    const user = await apiRequest('/api/backend/auth/me');
+    const [user] = await Promise.all([apiRequest('/api/backend/auth/me'), loadFonts()]);
     initializeTelemetry(user);
     document.body.hidden = false;
     document.getElementById('logout').addEventListener('click', () => {

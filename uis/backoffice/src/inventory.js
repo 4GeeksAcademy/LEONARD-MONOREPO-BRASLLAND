@@ -3,6 +3,7 @@ import '@fontsource/dm-sans/latin-500.css';
 import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/space-grotesk/latin-600.css';
 import { requireSession } from './auth.js';
+import { iconButton } from './components/icon-button.js';
 import { listIngredients, getIngredient, listOrders, listSuppliers, registerOrder, rejectDirectStockEdit } from './inventory-api.js';
 import { getTelemetryLocation, track } from './services/telemetry.js';
 import {
@@ -202,14 +203,7 @@ if (await requireSession()) {
           link.append(image);
           links.append(link);
         }
-        const directEdit = node('button', undefined, 'button secondary icon-button');
-        directEdit.type = 'button';
-        directEdit.title = `Attempt direct stock edit: ${record.name}`;
-        directEdit.setAttribute('aria-label', directEdit.title);
-        const directEditIcon = node('i');
-        directEditIcon.dataset.lucide = 'pencil';
-        directEditIcon.setAttribute('aria-hidden', 'true');
-        directEdit.append(directEditIcon);
+        const directEdit = iconButton('pencil', `Attempt direct stock edit: ${record.name}`);
         directEdit.addEventListener('click', async () => {
           const response = window.prompt(`Stock only changes with a delivery or an exit. Change you want for ${record.name} (whole number):`, '0');
           if (response === null) return;
