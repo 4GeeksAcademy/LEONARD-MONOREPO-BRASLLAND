@@ -5,7 +5,7 @@
 - **Reason:** these mistakes cannot be undone with another commit
 
 ## Secrets
-- Secrets MUST live in `.env`, which Git ignores. `.env.example` MUST list every variable with an invented value.
+- Secrets MUST live in `.env`, which Git ignores. `.env.example` MUST list every variable, never with a real value. Optional ones stay commented out, so a plain copy works.
 - Secrets MUST NOT appear in code, logs, commits, prompts, screenshots or test data.
 - Keys MUST NOT reach the browser. A variable starting with `NEXT_PUBLIC_` is public.
 - If a secret reaches a commit, the agent MUST stop and say so. The key MUST be revoked and replaced: deleting the
