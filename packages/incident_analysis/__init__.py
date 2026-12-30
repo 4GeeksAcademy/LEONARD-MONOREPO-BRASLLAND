@@ -6,7 +6,7 @@ from typing import TextIO
 
 from shared.incidents import CSV_FIELDS as FIELDS
 from shared.incidents import CSV_RULES as RULES
-from shared.incidents import INCIDENT_CATEGORIES as CATEGORIES
+from shared.incidents import CSV_CATEGORIES as CATEGORIES
 from shared.incidents import CSV_STATUSES as STATUSES
 from shared.incidents import validate_csv_record
 

@@ -38,10 +38,10 @@
             <div class="incident-form-grid">
               <label class="incident-field full-width" for="title">Title<input id="title" name="title" required maxlength="160" autocomplete="off" aria-describedby="title-error" /><span id="title-error" class="field-error" hidden></span></label>
               <label class="incident-field full-width" for="description">Description<textarea id="description" name="description" required minlength="5" rows="3" aria-describedby="description-error"></textarea><span id="description-error" class="field-error" hidden></span></label>
-              <label class="incident-field" for="category">Category<select id="category" name="category" required aria-describedby="category-error"><option value="">Choose a category</option><option value="CUSTOMER_COMPLAINT">Customer complaint</option><option value="EQUIPMENT">Equipment</option><option value="SUPPLY">Supply</option><option value="FOOD_QUALITY">Food quality</option><option value="STAFF">Staff</option></select><span id="category-error" class="field-error" hidden></span></label>
-              <label class="incident-field" for="status">Status<select id="status" name="status" required aria-describedby="status-error"><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="discarded">Discarded</option></select><span id="status-error" class="field-error" hidden></span></label>
-              <label class="incident-field" for="origin">Origin<select id="origin" name="origin" required aria-describedby="origin-error"><option value="customer">Customer</option><option value="branch">Branch</option><option value="internal">Internal</option></select><span id="origin-error" class="field-error" hidden></span></label>
-              <label id="branch-field" class="incident-field branch-field" for="branch">Branch<select id="branch" name="branch" required aria-describedby="branch-help branch-error"><option value="">Choose a branch</option><option value="central">Central (not branch-specific)</option></select><small id="branch-help">Select the location managing or reporting this incident.</small><span id="branch-error" class="field-error" hidden></span></label>
+              <label class="incident-field" for="category">Category<select id="category" name="category" required aria-describedby="category-error"><option value="">Choose a category</option></select><span id="category-error" class="field-error" hidden></span></label>
+              <label class="incident-field" for="status">Status<select id="status" name="status" required aria-describedby="status-error"></select><span id="status-error" class="field-error" hidden></span></label>
+              <label class="incident-field" for="origin">Origin<select id="origin" name="origin" required aria-describedby="origin-error"></select><span id="origin-error" class="field-error" hidden></span></label>
+              <label id="branch-field" class="incident-field branch-field" for="branch">Branch<select id="branch" name="branch" required aria-describedby="branch-help branch-error"><option value="">Choose a branch</option></select><small id="branch-help">Select the location managing or reporting this incident.</small><span id="branch-error" class="field-error" hidden></span></label>
             </div>
             <p id="form-error" class="error-message" role="alert" hidden></p>
             <p id="form-success" class="success-message" role="status" hidden></p>
@@ -58,9 +58,10 @@
         <section class="incident-list-section" aria-labelledby="list-title">
           <div class="section-title"><h2 id="list-title">Incidents</h2><span id="list-count" class="section-meta"></span></div>
           <div class="incident-filters">
-            <label for="status-filter">Status<select id="status-filter"><option value="">All statuses</option><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="discarded">Discarded</option></select></label>
-            <label for="origin-filter">Origin<select id="origin-filter"><option value="">All origins</option><option value="customer">Customer</option><option value="branch">Branch</option><option value="internal">Internal</option></select></label>
-            <label for="branch-filter">Branch<select id="branch-filter"><option value="">All branches</option><option value="central">Central</option></select></label>
+            <label for="status-filter">Status<select id="status-filter"><option value="">All statuses</option></select></label>
+            <label for="origin-filter">Origin<select id="origin-filter"><option value="">All origins</option></select></label>
+            <label for="branch-filter">Branch<select id="branch-filter"><option value="">All branches</option></select></label>
+            <label for="category-filter">Category<select id="category-filter"><option value="">All categories</option></select></label>
           </div>
           <p id="list-message" class="section-message" role="status" aria-live="polite">Loading incidents...</p>
           <p id="list-error" class="error-message" role="alert" hidden></p>

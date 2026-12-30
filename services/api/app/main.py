@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "packages"))
 
 from incident_analysis import AnalysisError, RULES, analyze_csv, results_csv
+from shared.incidents import INCIDENT_FIELD_MESSAGES
 from services.api.auth import (
     CurrentUser, auth_router, configure_auth, open_auth_database, profiles_router,
     public_router, require_authentication, users_router,
@@ -120,14 +121,15 @@ app.mount("/telemetry", telemetry_app)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, error: RequestValidationError):
-    fields = [
-        {
-            "field": ".".join(str(part) for part in issue["loc"][1:]) or "request",
-            "message": issue["msg"],
-        }
-        for issue in error.errors()
-    ]
-    return JSONResponse(status_code=422, content={"detail": fields})
+    # The incident manager answers 400 with its own wording; the rest of the API keeps 422.
+    is_incident = request.url.path.startswith("/api/incidents") and request.url.path != "/api/incidents/analyze"
+    messages = INCIDENT_FIELD_MESSAGES if is_incident else {}
+    fields = []
+    for issue in error.errors():
+        field = ".".join(str(part) for part in issue["loc"][1:]) or "request"
+        message = issue["msg"] if issue["type"] == "extra_forbidden" else messages.get(field, issue["msg"])
+        fields.append({"field": field, "message": message})
+    return JSONResponse(status_code=400 if is_incident else 422, content={"detail": fields})
 
 
 @app.exception_handler(Exception)

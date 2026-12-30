@@ -1,15 +1,53 @@
+import json
 import re
 from datetime import date
 from enum import Enum
+from pathlib import Path
 from typing import Mapping
 
 
-INCIDENT_CATEGORIES = (
-    "CUSTOMER_COMPLAINT", "EQUIPMENT", "SUPPLY", "FOOD_QUALITY", "STAFF",
-)
-INCIDENT_STATUSES = ("open", "in_progress", "resolved", "discarded")
-INCIDENT_ORIGINS = ("customer", "branch", "internal")
-INCIDENT_BRANCHES = ("central", *(f"COL-{number:02}" for number in range(1, 11)), *(f"FLA-{number:02}" for number in range(1, 5)))
+# Shared with the backoffice, which reads the same file.
+_OPTIONS = json.loads(Path(__file__).with_name("incident-options.json").read_text(encoding="utf-8"))
+INCIDENT_CATEGORIES = tuple(_OPTIONS["categories"])
+INCIDENT_STATUSES = tuple(_OPTIONS["statuses"])
+INCIDENT_ORIGINS = tuple(_OPTIONS["origins"])
+INCIDENT_BRANCHES = tuple(_OPTIONS["branches"])
+INCIDENT_TRANSITIONS = {status: frozenset(allowed) for status, allowed in _OPTIONS["transitions"].items()}
+INCIDENT_FIELD_MESSAGES = {
+    "title": "Enter a title of 160 characters or fewer.",
+    "description": "Enter a description of at least 5 characters.",
+    "category": "Choose a valid incident category.",
+    "status": "Choose a valid incident status.",
+    "origin": "Choose a valid incident origin.",
+    "branch": "Choose a valid branch.",
+    "incident_id": "Use a positive whole number as the incident identifier.",
+}
+
+# The historical CSV has its own codes. Seeding translates them with these maps.
+CSV_CATEGORY_TO_INCIDENT = {
+    "CUSTOMER_COMPLAINT": "customer_complaint",
+    "EQUIPMENT": "equipment_failure",
+    "SUPPLY": "supply_issue",
+    "FOOD_QUALITY": "customer_complaint",
+    "STAFF": "staff_issue",
+}
+CSV_CATEGORIES = tuple(CSV_CATEGORY_TO_INCIDENT)
+CSV_LOCATION_TO_BRANCH = {
+    "COL-01": "medellin_centro",
+    "COL-02": "medellin_laureles",
+    "COL-03": "medellin_envigado",
+    "COL-04": "medellin_bello",
+    "COL-05": "medellin_itagui",
+    "COL-06": "bogota_chapinero",
+    "COL-07": "bogota_usaquen",
+    "COL-08": "cali_granada",
+    "COL-09": "barranquilla_norte",
+    "COL-10": "central",
+    "FLA-01": "miami_doral",
+    "FLA-02": "miami_hialeah",
+    "FLA-03": "miami_kendall",
+    "FLA-04": "orlando_international",
+}
 CSV_STATUSES = ("OPEN", "CLOSED", "DISCARDED")
 CSV_STATUS_TO_INCIDENT = {
     "OPEN": "open",
@@ -36,35 +74,14 @@ CSV_RULES = {
 }
 
 
-class IncidentCategory(str, Enum):
-    CUSTOMER_COMPLAINT = "CUSTOMER_COMPLAINT"
-    EQUIPMENT = "EQUIPMENT"
-    SUPPLY = "SUPPLY"
-    FOOD_QUALITY = "FOOD_QUALITY"
-    STAFF = "STAFF"
+def _enum(name: str, values: tuple[str, ...]):
+    return Enum(name, {value.upper(): value for value in values}, type=str)
 
 
-class IncidentStatus(str, Enum):
-    OPEN = "open"
-    IN_PROGRESS = "in_progress"
-    RESOLVED = "resolved"
-    DISCARDED = "discarded"
-
-
-class IncidentOrigin(str, Enum):
-    CUSTOMER = "customer"
-    BRANCH = "branch"
-    INTERNAL = "internal"
-
-
-IncidentBranch = Enum(
-    "IncidentBranch",
-    {
-        "CENTRAL": "central",
-        **{branch.replace("-", "_"): branch for branch in INCIDENT_BRANCHES if branch != "central"},
-    },
-    type=str,
-)
+IncidentCategory = _enum("IncidentCategory", INCIDENT_CATEGORIES)
+IncidentStatus = _enum("IncidentStatus", INCIDENT_STATUSES)
+IncidentOrigin = _enum("IncidentOrigin", INCIDENT_ORIGINS)
+IncidentBranch = _enum("IncidentBranch", INCIDENT_BRANCHES)
 
 
 def validate_incident_values(values: Mapping[str, object]) -> dict[str, str]:
@@ -72,7 +89,7 @@ def validate_incident_values(values: Mapping[str, object]) -> dict[str, str]:
     for field in ("title", "description", "category", "status", "origin", "branch"):
         value = values.get(field)
         if value is None or not str(value).strip():
-            errors[field] = "This field is required."
+            errors[field] = INCIDENT_FIELD_MESSAGES[field]
 
     title = str(values.get("title") or "").strip()
     description = str(values.get("description") or "").strip()
@@ -81,17 +98,17 @@ def validate_incident_values(values: Mapping[str, object]) -> dict[str, str]:
     origin = getattr(values.get("origin"), "value", values.get("origin"))
     branch = getattr(values.get("branch"), "value", values.get("branch"))
     if title and len(title) > 160:
-        errors["title"] = "Use 160 characters or fewer."
+        errors["title"] = INCIDENT_FIELD_MESSAGES["title"]
     if description and len(description) < 5:
-        errors["description"] = "Use at least 5 characters."
+        errors["description"] = INCIDENT_FIELD_MESSAGES["description"]
     if category and category not in INCIDENT_CATEGORIES:
-        errors["category"] = "Choose a valid incident category."
+        errors["category"] = INCIDENT_FIELD_MESSAGES["category"]
     if status and status not in INCIDENT_STATUSES:
-        errors["status"] = "Choose a valid incident status."
+        errors["status"] = INCIDENT_FIELD_MESSAGES["status"]
     if origin and origin not in INCIDENT_ORIGINS:
-        errors["origin"] = "Choose a valid incident origin."
+        errors["origin"] = INCIDENT_FIELD_MESSAGES["origin"]
     if branch and branch not in INCIDENT_BRANCHES:
-        errors["branch"] = "Choose a valid branch."
+        errors["branch"] = INCIDENT_FIELD_MESSAGES["branch"]
     return errors
 
 
@@ -99,9 +116,9 @@ def validate_csv_record(values: Mapping[str, str], seen_ids: bytearray, row_shap
     problems = set()
     if row_shape:
         problems.add("row_shape")
-    if values["location_id"] not in INCIDENT_BRANCHES[1:]:
+    if values["location_id"] not in CSV_LOCATION_TO_BRANCH:
         problems.add("location")
-    if values["category"] not in INCIDENT_CATEGORIES:
+    if values["category"] not in CSV_CATEGORIES:
         problems.add("category")
     if len(values["description"]) < 5:
         problems.add("description")
