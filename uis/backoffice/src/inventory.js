@@ -4,11 +4,12 @@ import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/space-grotesk/latin-600.css';
 import { requireSession } from './auth.js';
 import { listIngredients, getIngredient, listOrders, listSuppliers, registerOrder, rejectDirectStockEdit } from './inventory-api.js';
-import { getLocationDimensions, getTelemetryLocation, track } from './services/telemetry.js';
+import { getTelemetryLocation, track } from './services/telemetry.js';
 import {
   emitDirectStockEditRejected,
   emitIngredientPriceVariance,
   emitInboundOrderCreated,
+  emitOutboundOrderCreated,
   emitStockThresholdTriggered,
   emitStockWasteRegistered,
 } from './services/inventory-telemetry.js';
@@ -89,16 +90,16 @@ if (await requireSession()) {
   element('reason-field').hidden = !outbound;
   reason.disabled = !outbound;
 
-  // Deliveries may carry a price. Exits only need one when they are waste, to know what it cost.
+  // Purchases and waste need a price, to know what they cost. Consumption does not.
   function updateReason() {
     const waste = outbound && reason.value === 'waste';
     element('waste-reason-field').hidden = !waste;
     wasteReason.disabled = !waste;
     element('unit-price-field').hidden = outbound && !waste;
     unitPrice.disabled = outbound && !waste;
-    unitPrice.required = waste;
+    unitPrice.required = !outbound || waste;
     const currency = locationSelect.value ? ` in ${currencies[countryOf(locationSelect.value)]}` : '';
-    element('unit-price-label').textContent = `Unit price${currency}${waste ? '' : ' (optional)'}`;
+    element('unit-price-label').textContent = `Unit price${currency}`;
   }
 
   let supplierIds = new Map();
@@ -329,7 +330,6 @@ if (await requireSession()) {
     message('page-error');
     message('quantity-error');
     try {
-      const previousStock = outbound ? available : null;
       const order = await registerOrder(outbound ? 'outbound' : 'inbound', {
         ingredient_id: Number(ingredientSelect.value),
         location_id: Number(locationSelect.value),
@@ -340,28 +340,14 @@ if (await requireSession()) {
           : { supplier_name: supplierName.value.trim(), supplier_id: supplierIds.get(supplierName.value.trim()) ?? null }),
       });
       const ingredient = ingredientsById.get(String(order.ingredient_id));
-      const dimensions = ingredient && getLocationDimensions(order.location_id, ingredient.category);
-      if (!outbound) emitInboundOrderCreated(order, ingredient);
-      if (!outbound) emitIngredientPriceVariance(order, ingredient);
-      if (outbound) emitStockWasteRegistered(order, ingredient);
-      if (dimensions && outbound && previousStock !== null && Number.isFinite(order.quantity)) {
-        const minimumStock = Number(ingredient.minimum_stock ?? 10);
-        const remainingStock = previousStock - order.quantity;
-        if (previousStock >= minimumStock && remainingStock < minimumStock) {
-          const status = await getIngredient(order.ingredient_id).catch(() => null);
-          if (status && Number.isFinite(status.daysUntilStockout)) {
-            emitStockThresholdTriggered(order, ingredient, previousStock, remainingStock, status.daysUntilStockout);
-          }
-        }
-      }
-      if (outbound && Number.isFinite(order.quantity)) {
-        track('outbound_order_created', {
-          orderId: String(order.id),
-          requestingLocationId: getTelemetryLocation(order.location_id),
-          productCount: 1,
-          totalQuantity: order.quantity,
-          priority: 'routine',
-        });
+      if (outbound) {
+        emitOutboundOrderCreated(order, ingredient);
+        emitStockWasteRegistered(order, ingredient);
+        const status = await getIngredient(order.ingredient_id, order.location_id).catch(() => null);
+        if (status) emitStockThresholdTriggered(order, status);
+      } else {
+        emitInboundOrderCreated(order, ingredient);
+        emitIngredientPriceVariance(order, ingredient);
       }
       track('feature_clicked', {
         featureName: outbound ? 'record_consumption' : 'register_delivery',

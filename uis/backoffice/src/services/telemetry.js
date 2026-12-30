@@ -4,8 +4,7 @@ export const SCHEMA_VERSION = eventSchemas.version;
 
 // The telemetry plan identifies locations and categories with its own codes.
 const TELEMETRY_CATEGORIES = {
-  meat: 'carne', produce: 'verduras_y_hortalizas', sauce: 'salsas_y_condimentos', beverage: 'bebidas',
-  packaging: 'packaging', cleaning: 'productos_limpieza',
+  meat: 'protein', produce: 'vegetable', sauce: 'sauce', beverage: 'beverage', packaging: 'packaging', cleaning: 'cleaning',
 };
 
 export function getTelemetryLocation(locationId) {
