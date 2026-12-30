@@ -1,17 +1,25 @@
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from sqlmodel import Session
 
 from services.api.app.database import get_db
+from services.api.cache import TTLCache
+from services.telemetry.analysis import METRICS
 from services.telemetry.storage import ALLOWED_PROPERTIES, is_storable, store_events, to_row
 
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+# Separate because it needs a session: browsers send events without one when a page closes.
+report_router = APIRouter(prefix="/telemetry", tags=["Telemetry"])
+
+REPORT_DAYS = timedelta(days=7)
+report_cache = TTLCache(ttl=60, max_entries=64)
 
 
 class TelemetryEvent(BaseModel):
@@ -57,3 +65,30 @@ def receive_events(batch: TelemetryBatch, session: Annotated[Session, Depends(ge
     received, stored = len(batch.events), len(rows)
     logger.info("Telemetry batch received=%d stored=%d rejected=%d", received, stored, received - stored)
     return {"received": received, "stored": stored, "rejected": received - stored}
+
+
+def as_utc(value: datetime) -> datetime:
+    """A date without an offset is read as UTC."""
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+def build_report(session: Session, start: datetime, end: datetime) -> dict[str, Any]:
+    return {
+        "period": {"from": start.isoformat(), "to": end.isoformat()},
+        "metrics": {name: metric(session, start, end) for name, metric in METRICS.items()},
+    }
+
+
+@report_router.get("/report")
+def telemetry_report(
+    session: Annotated[Session, Depends(get_db)],
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
+):
+    # The key is what was asked for: "now" changes on each request, so the default period would never be reused.
+    key = f"{start_date and as_utc(start_date)}|{end_date and as_utc(end_date)}"
+    end = as_utc(end_date) if end_date else datetime.now(timezone.utc)
+    start = as_utc(start_date) if start_date else end - REPORT_DAYS
+    if start >= end:
+        raise HTTPException(400, "start_date must be earlier than end_date.")
+    return report_cache.get_or_set(key, lambda: build_report(session, start, end))

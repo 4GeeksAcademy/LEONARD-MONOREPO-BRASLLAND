@@ -25,7 +25,7 @@ from services.api.database import open_database
 from services.api.routers.suppliers import router as suppliers_router
 from services.api.routers.incidents import router as incidents_router
 from services.api.routers.inventory import router as inventory_router
-from services.api.routers.telemetry import router as telemetry_router
+from services.api.routers.telemetry import report_router, router as telemetry_router
 from services.reporting.endpoints import router as reporting_router
 from services.api.app.database import engine
 from services.api.app import models as inventory_models
@@ -93,6 +93,7 @@ app.include_router(profiles_router)
 app.include_router(suppliers_router)
 app.include_router(incidents_router)
 app.include_router(inventory_router)
+app.include_router(report_router)
 app.include_router(reporting_router)
 telemetry_app = FastAPI(title="Brasaland Telemetry Receiver")
 telemetry_app.include_router(telemetry_router)

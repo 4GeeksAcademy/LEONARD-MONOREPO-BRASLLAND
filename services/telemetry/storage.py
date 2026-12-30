@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Column, DateTime, MetaData, Numeric, Table, Text, Uuid
+from sqlalchemy import JSON, Column, DateTime, MetaData, Numeric, Table, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlmodel import Session
 
@@ -26,7 +26,7 @@ telemetry_events = Table(
     Column("level", Text),
     Column("value", Numeric),
     Column("message", Text),
-    Column("tags", JSONB),
+    Column("tags", JSONB().with_variant(JSON(), "sqlite")),
 )
 
 SERVICE = "backoffice"

@@ -74,6 +74,14 @@ uv run python scripts/seed_inventory.py --email you@example.com
 
 The orders are signed by that registered user. Running it again changes nothing.
 
+## Telemetry report
+
+`GET /telemetry/report` returns technical metrics by day: events per type, error rate and
+response time per endpoint. It needs a session, accepts `start_date` (included) and `end_date`
+(excluded), and covers the last seven days by default. Each period is kept in memory for 60
+seconds. The calculations are in `services/telemetry/analysis.py`; the page is
+`/backoffice/telemetry/`.
+
 ## Endpoints
 
 | Endpoint | Contract |
