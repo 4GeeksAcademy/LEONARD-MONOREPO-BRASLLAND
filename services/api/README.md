@@ -62,8 +62,17 @@ ignored repository-root `.env` file. Use the Supabase transaction pooler on port
 and order data; TinyDB continues to handle authentication and users. Inventory
 endpoints return `503` until all connection settings are configured. Schema
 creation via `SQLModel.metadata.create_all` is for this learning environment only.
-Product reads require a Brasaland `location_id` (`COL-01` through `COL-10` or
-`FLA-01` through `FLA-04`); `current_stock` is calculated only for that location.
+`current_stock` is never stored: it is the sum of deliveries minus the sum of exits
+across the chain. `location_id` (1 to 14) and `country` (`CO` or `US`) are optional filters.
+
+A database created before this contract needs `services/api/sql/align_inventory_with_briefing.sql`
+once, with the API stopped. Take a backup first. Then load the records of the briefing:
+
+```bash
+uv run python scripts/seed_inventory.py --email you@example.com
+```
+
+The orders are signed by that registered user. Running it again changes nothing.
 
 ## Endpoints
 
@@ -74,11 +83,11 @@ Product reads require a Brasaland `location_id` (`COL-01` through `COL-10` or
 | `GET /api/incidents/{id}` | Returns one incident or `404`. |
 | `PATCH /api/incidents/{id}/status` | Applies a lifecycle-valid status transition. |
 | `GET /api/incidents/summary` | Returns totals by status, category, origin, and branch. |
-| `GET /inventory/products?location_id=COL-01` | Lists ingredients with stock at the selected location. |
+| `GET /inventory/products` | Lists ingredients with `current_stock`; optional `country` and `location_id`. |
 | `POST /inventory/products` | Creates an ingredient with zero stock. |
-| `GET /inventory/products/{id}?location_id=COL-01` | Returns one ingredient with stock at the selected location. |
-| `POST /inventory/orders/inbound` | Records a location-scoped stock addition attributed to the authenticated user. |
-| `POST /inventory/orders/outbound` | Records a location-scoped stock removal if sufficient stock exists. |
+| `GET /inventory/products/{id}` | Returns one ingredient with `current_stock`; optional `location_id`. |
+| `POST /inventory/orders/inbound` | Records an `IngredientEntry`: `ingredient_id`, `quantity`, `supplier_name`, `location_id`. |
+| `POST /inventory/orders/outbound` | Records an `IngredientExit`: `ingredient_id`, `quantity`, `reason` (`consumption` or `waste`), `location_id`. `400` if the stock is not enough. |
 | `GET /inventory/orders` | Lists inbound and outbound orders with ingredient data and user UUID. |
 | `POST /api/incidents/analyze` | Multipart field `file`, a UTF-8 `.csv`; returns aggregate JSON plus validation-rule labels. |
 | `GET /api/incidents/results/export` | Downloads the authenticated user's last successful analysis as `results.csv`. |
